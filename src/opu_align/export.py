@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from opu_align.bonding.compensation import CureShiftCompensator
+from opu_align.compute.processor import OpticalProcessor, known_answer_vectors
 from opu_align.geometry.pose import Pose6D
 from opu_align.io.trace import rounded
 from opu_align.landscape import landscape
@@ -14,7 +15,7 @@ from opu_align.optics.coupling import coupling_efficiency
 from opu_align.optics.models import SMF28_AT_1550
 from opu_align.optics.tolerance import sensitivity_table
 from opu_align.production.run import ProductionRun, qualify_station, trained_compensator
-from opu_align.scenarios import SCENARIOS, Scenario
+from opu_align.scenarios import METASURFACE, SCENARIOS, Scenario
 from opu_align.search.local import LOCAL_OPTIMIZERS
 from opu_align.session import AlignmentSession
 from opu_align.station.sensors import NOISE_LEVELS
@@ -127,6 +128,25 @@ def _showcase_seed(scenario: Scenario, compensator: CureShiftCompensator) -> int
     raise RuntimeError("no showcase seed found")
 
 
+def kernel_sweep() -> dict[str, Any]:
+    """Effective weights of the metasurface tile as the die slides sideways by up to one pixel."""
+    model = METASURFACE.model
+    processor = OpticalProcessor.reference(model.n_channels, seed=1)
+    vector = known_answer_vectors(model.n_channels, 1, seed=3)[0]
+    aligned = model.effective_weights(processor.weights, Pose6D())
+    shifts = [0.5 * k for k in range(21)]
+    effective = [model.effective_weights(processor.weights, Pose6D(x_um=x)) for x in shifts]
+    return {
+        "x_um": shifts,
+        "w_ref": rounded(processor.weights, 4),
+        "w_eff": [rounded(w / aligned.max(), 4) for w in effective],
+        "input": rounded(vector, 4),
+        "ideal": rounded(aligned @ vector, 4),
+        "output": [rounded(w @ vector, 4) for w in effective],
+        "lsb": round(float(aligned.sum(axis=1).max()) / processor.levels, 5),
+    }
+
+
 def export_all(out_dir: Path, verbose: bool = True) -> list[str]:
     """Write every preset trace plus index.json; returns the trace ids."""
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -137,6 +157,7 @@ def export_all(out_dir: Path, verbose: bool = True) -> list[str]:
         "scenarios": {},
         "traces": [],
         "coupling_golden": coupling_golden(),
+        "kernel_sweep": kernel_sweep(),
     }
     ids = []
     for name, scenario in SCENARIOS.items():

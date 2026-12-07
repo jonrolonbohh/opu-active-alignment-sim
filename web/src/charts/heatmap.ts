@@ -1,0 +1,170 @@
+// The view from above: the true merit over two axes, with the search path drawn on top.
+
+import type { Landscape } from "../trace.ts";
+import { CanvasChart, PHASE_COLORS, rampColor, theme, tickLabel, ticks } from "./base.ts";
+
+export interface PathPoint {
+  x: number;
+  y: number;
+  phase: string;
+  kind: string;
+  merit: number;
+  simplex?: [number, number][];
+}
+
+const UNIT: Record<string, string> = { um: "µm", mrad: "mrad" };
+const NAME: Record<string, string> = { x: "x", y: "y", z: "z", rx: "pitch", ry: "yaw", rz: "roll" };
+
+export function axisTitle(axis: string): string {
+  const [name, unit] = axis.split("_");
+  return `${NAME[name] ?? name} error [${UNIT[unit] ?? unit}]`;
+}
+
+export class Heatmap extends CanvasChart {
+  private landscape: Landscape | null = null;
+  private image: HTMLCanvasElement | null = null;
+  private path: PathPoint[] = [];
+  private cursor = 0;
+  /** Story mode: hide the map and show only what the search has measured. */
+  fog = false;
+
+  setLandscape(landscape: Landscape): void {
+    this.landscape = landscape;
+    const cols = landscape.x.length;
+    const rows = landscape.y.length;
+    const image = document.createElement("canvas");
+    image.width = cols;
+    image.height = rows;
+    const ctx = image.getContext("2d");
+    if (ctx) {
+      const pixels = ctx.createImageData(cols, rows);
+      let low = Infinity;
+      let high = -Infinity;
+      for (const row of landscape.z) for (const v of row) (low = Math.min(low, v)), (high = Math.max(high, v));
+      low = Math.min(low, 0);
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const [red, green, blue] = rampColor((landscape.z[rows - 1 - r][c] - low) / (high - low));
+          const k = 4 * (r * cols + c);
+          pixels.data[k] = red;
+          pixels.data[k + 1] = green;
+          pixels.data[k + 2] = blue;
+          pixels.data[k + 3] = 255;
+        }
+      }
+      ctx.putImageData(pixels, 0, 0);
+    }
+    this.image = image;
+    this.redraw();
+  }
+
+  setPath(path: PathPoint[]): void {
+    this.path = path;
+    this.redraw();
+  }
+
+  setCursor(index: number): void {
+    this.cursor = index;
+    this.redraw();
+  }
+
+  protected draw(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+    const land = this.landscape;
+    if (!land || !this.image) return;
+    const colors = theme();
+    const pad = { left: 46, right: 10, top: 8, bottom: 34 };
+    const plotW = width - pad.left - pad.right;
+    const plotH = height - pad.top - pad.bottom;
+    const [x0, x1] = [land.x[0], land.x[land.x.length - 1]];
+    const [y0, y1] = [land.y[0], land.y[land.y.length - 1]];
+    const sx = (x: number) => pad.left + ((x - x0) / (x1 - x0)) * plotW;
+    const sy = (y: number) => pad.top + (1 - (y - y0) / (y1 - y0)) * plotH;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(pad.left, pad.top, plotW, plotH);
+    ctx.clip();
+    if (this.fog) {
+      ctx.fillStyle = "#0c141b";
+      ctx.fillRect(pad.left, pad.top, plotW, plotH);
+    } else {
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(this.image, pad.left, pad.top, plotW, plotH);
+    }
+
+    // where perfect alignment is
+    if (!this.fog) {
+      ctx.strokeStyle = "rgba(237,243,247,0.75)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(sx(0) - 7, sy(0));
+      ctx.lineTo(sx(0) + 7, sy(0));
+      ctx.moveTo(sx(0), sy(0) - 7);
+      ctx.lineTo(sx(0), sy(0) + 7);
+      ctx.stroke();
+    }
+
+    const shown = this.path.slice(0, this.cursor + 1);
+    if (this.fog) {
+      for (const p of shown) {
+        const [r, g, b] = rampColor(p.merit);
+        ctx.fillStyle = `rgb(${r},${g},${b})`;
+        ctx.beginPath();
+        ctx.arc(sx(p.x), sy(p.y), 5, 0, 2 * Math.PI);
+        ctx.fill();
+      }
+    }
+    // path: one polyline per phase so colours change with the stage
+    ctx.lineWidth = 1.4;
+    ctx.lineJoin = "round";
+    for (let k = 1; k < shown.length; k++) {
+      ctx.strokeStyle = PHASE_COLORS[shown[k].phase] ?? colors.fg;
+      ctx.globalAlpha = 0.85;
+      ctx.beginPath();
+      ctx.moveTo(sx(shown[k - 1].x), sy(shown[k - 1].y));
+      ctx.lineTo(sx(shown[k].x), sy(shown[k].y));
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    const head = shown[shown.length - 1];
+    if (head) {
+      if (head.simplex && head.simplex.length > 1) {
+        ctx.strokeStyle = "#c9a8e8";
+        ctx.fillStyle = "rgba(201,168,232,0.18)";
+        ctx.beginPath();
+        head.simplex.forEach(([px, py], k) => (k ? ctx.lineTo(sx(px), sy(py)) : ctx.moveTo(sx(px), sy(py))));
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.fillStyle = "#ffffff";
+      ctx.strokeStyle = "#0b1620";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(sx(head.x), sy(head.y), 5, 0, 2 * Math.PI);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // axes
+    ctx.strokeStyle = colors.border;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(pad.left + 0.5, pad.top + 0.5, plotW, plotH);
+    ctx.fillStyle = colors.muted;
+    ctx.font = "11px -apple-system, Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    for (const t of ticks(x0, x1, 6)) ctx.fillText(tickLabel(t), sx(t), pad.top + plotH + 4);
+    ctx.fillText(axisTitle(land.axes[0]), pad.left + plotW / 2, height - 14);
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    for (const t of ticks(y0, y1, 5)) ctx.fillText(tickLabel(t), pad.left - 5, sy(t));
+    ctx.save();
+    ctx.translate(11, pad.top + plotH / 2);
+    ctx.rotate(-Math.PI / 2);
+    ctx.textAlign = "center";
+    ctx.fillText(axisTitle(land.axes[1]), 0, 0);
+    ctx.restore();
+  }
+}

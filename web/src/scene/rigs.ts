@@ -1,0 +1,367 @@
+// The two assemblies shown in the station view. Each "rig" owns its parts and knows how to
+// show a step of the process: where the part is, which channels are lit, what the glue is doing.
+
+import * as THREE from "three";
+
+import type { StepEvent, Trace } from "../trace.ts";
+import type { MicroscopeSpec } from "./microscope.ts";
+import { box, exaggerate, glow, Hexapod, lightCone, PALETTE, rod, solid } from "./parts.ts";
+
+export interface Label {
+  text: string;
+  at: THREE.Vector3;
+  /** Follow this object (label position is given in its local frame). */
+  parent?: THREE.Object3D;
+}
+
+/** How one pose axis is drawn: errors below `small` grow, errors near `largest` shrink. */
+interface AxisDisplay {
+  small: number;
+  largest: number;
+  shown: number;
+}
+
+export abstract class Rig {
+  readonly group = new THREE.Group();
+  /** The component being aligned. */
+  readonly part = new THREE.Group();
+  /** Gripper and hexapod platform: moves with the part until the fixture lets go. */
+  readonly tool = new THREE.Group();
+  readonly labels: Label[] = [];
+  abstract readonly camera: { position: [number, number, number]; target: [number, number, number] };
+  abstract readonly microscope: MicroscopeSpec;
+  abstract readonly note: string;
+  protected abstract readonly display: AxisDisplay[];
+  /** Rotation from model axes (z = optical axis) to scene axes (y = up). */
+  protected toScene = new THREE.Matrix4();
+  protected hexapod!: Hexapod;
+  protected jaws: { mesh: THREE.Object3D; closed: THREE.Vector3; open: THREE.Vector3 }[] = [];
+  protected lamps: THREE.Mesh[] = [];
+  protected glueMaterial = solid(PALETTE.glueWet, { transparent: true, opacity: 0.75, roughness: 0.3 });
+
+  constructor() {
+    this.group.add(this.part, this.tool);
+  }
+
+  protected addHexapod(center: THREE.Vector3, height: number): void {
+    this.hexapod = new Hexapod(center, height, 4.2, 3.0);
+    this.group.add(this.hexapod.base, this.hexapod.legs);
+    this.tool.add(this.hexapod.platform);
+  }
+
+  protected addLamp(from: THREE.Vector3, to: THREE.Vector3): void {
+    const body = rod(
+      from.clone().addScaledVector(new THREE.Vector3().subVectors(from, to).normalize(), 2.2),
+      from,
+      0.55,
+      solid(PALETTE.darkMetal, { metalness: 0.5 }),
+    );
+    const cone = lightCone(from, to, 1.6, PALETTE.uv);
+    this.lamps.push(cone);
+    this.group.add(body, cone);
+  }
+
+  /** Pose of the part in scene coordinates, with small errors magnified. */
+  protected poseMatrix(pose: number[]): THREE.Matrix4 {
+    const shown = pose.map((value, axis) => {
+      const d = this.display[axis];
+      return exaggerate(value, d.small, d.largest, d.shown);
+    });
+    // model convention: R = Rz * Ry * Rx, angles in radians after exaggeration
+    const rotation = new THREE.Euler(shown[3], shown[4], shown[5], "ZYX");
+    const model = new THREE.Matrix4().makeRotationFromEuler(rotation);
+    model.setPosition(shown[0], shown[1], shown[2]);
+    return this.toScene.clone().multiply(model).multiply(this.toScene.clone().invert());
+  }
+
+  /** Show one step of the trace. */
+  setStep(event: StepEvent): void {
+    const pose = event.truth?.q_true ?? event.q;
+    const matrix = this.poseMatrix(pose);
+    matrix.decompose(this.part.position, this.part.quaternion, this.part.scale);
+    const released = event.phase === "release" || event.phase === "verify";
+    const lift = released ? 1.6 : 0;
+    this.tool.position.copy(this.part.position).add(new THREE.Vector3(0, lift, 0));
+    this.tool.quaternion.copy(this.part.quaternion);
+    for (const jaw of this.jaws) jaw.mesh.position.copy(released ? jaw.open : jaw.closed);
+    this.hexapod.follow(this.tool);
+
+    const curing = event.phase === "tack" || event.phase === "cure";
+    for (const lamp of this.lamps) (lamp.material as THREE.MeshBasicMaterial).opacity = curing ? 0.22 : 0;
+    const bonded = curing || released;
+    const conversion = released ? 1 : curing ? Number(event.aux?.conversion ?? 0) : 0;
+    this.glueMaterial.color.lerpColors(
+      new THREE.Color(PALETTE.glueWet),
+      new THREE.Color(PALETTE.glueCured),
+      conversion,
+    );
+    this.glueMaterial.emissive.set(curing ? PALETTE.uv : 0x000000);
+    this.glueMaterial.emissiveIntensity = curing ? 0.45 : 0;
+    this.glueMaterial.opacity = bonded ? 0.9 : 0.7;
+    this.showLight(event);
+  }
+
+  protected abstract showLight(event: StepEvent): void;
+}
+
+const RAD = Math.PI / 180;
+
+/** Scenario 1: an eight-fibre array butt-coupled to the edge of a photonic chip. */
+export class FiberArrayRig extends Rig {
+  readonly camera = { position: [-23, 19, 33] as [number, number, number], target: [4.5, -1.5, 4] as [number, number, number] };
+  readonly note = "8 fibres → 8 waveguides. Motion is exaggerated; the inset is true scale.";
+  readonly microscope: MicroscopeSpec = {
+    spotRadius: 5.2,
+    targetSize: 5.2,
+    targetShape: "ring",
+    window: 14,
+    views: [
+      { label: "channel 1", leverX: -444.5, leverY: 0 },
+      { label: "channel 8", leverX: 444.5, leverY: 0 },
+    ],
+  };
+  protected readonly display: AxisDisplay[] = [
+    { small: 0.5, largest: 100, shown: 2.4 },
+    { small: 0.5, largest: 100, shown: 0.95 },
+    { small: 2, largest: 30, shown: 0.7 },
+    { small: 0.1, largest: 2, shown: 5 * RAD },
+    { small: 0.1, largest: 2, shown: 5 * RAD },
+    { small: 0.1, largest: 5, shown: 6 * RAD },
+  ];
+  private waveguides: THREE.MeshBasicMaterial[] = [];
+  private facetSpots: THREE.MeshBasicMaterial[] = [];
+  private glue: THREE.Mesh;
+
+  constructor() {
+    super();
+    const pitch = 1.27; // 127 um between fibres; one scene unit is 100 um
+    const xs = Array.from({ length: 8 }, (_, i) => (i - 3.5) * pitch);
+    const table = box([44, 0.6, 40], [4, -4.1, 4], solid(PALETTE.table, { roughness: 0.9 }));
+    const submount = box([16, 1.5, 24], [0, -3.05, 0], solid(0x2c3e4d));
+    const chip = box([14, 2.7, 12], [0, -0.95, -6], solid(PALETTE.chip, { roughness: 0.35, metalness: 0.3 }));
+    this.group.add(table, submount, chip);
+
+    for (const x of xs) {
+      const material = glow(PALETTE.light, 0.08);
+      this.waveguides.push(material);
+      this.group.add(box([0.16, 0.03, 9], [x, 0.42, -4.5], material));
+      this.group.add(box([0.7, 0.05, 0.9], [x, 0.43, -9.6], solid(0x53677a, { metalness: 0.6 })));
+      const spot = glow(PALETTE.light, 0);
+      this.facetSpots.push(spot);
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(0.34, 20), spot);
+      disc.position.set(x, 0, 0.012);
+      this.group.add(disc);
+    }
+
+    // the part: glass block with eight fibres in V-grooves
+    const glass = solid(PALETTE.glass, { transparent: true, opacity: 0.28, roughness: 0.15 });
+    this.part.add(box([12, 3, 8], [0, -0.1, 5], glass));
+    const cladding = solid(0xdfe9ef, { transparent: true, opacity: 0.55 });
+    const jacket = solid(PALETTE.fibre, { roughness: 0.7 });
+    for (const x of xs) {
+      this.part.add(rod(new THREE.Vector3(x, 0, 1), new THREE.Vector3(x, 0, 9), 0.42, cladding));
+      this.part.add(rod(new THREE.Vector3(x, 0, 1), new THREE.Vector3(x, 0, 9), 0.07, glow(PALETTE.light)));
+      this.part.add(rod(new THREE.Vector3(x, 0, 9), new THREE.Vector3(x * 0.85, 1.8, 19), 0.5, jacket));
+    }
+
+    // gripper and hexapod, standing to the side
+    const steel = solid(PALETTE.metal, { metalness: 0.6, roughness: 0.35 });
+    this.addHexapod(new THREE.Vector3(17, -3.8, 5), 5.2);
+    this.tool.add(box([1.2, 3.4, 1.2], [17, 3.3, 5], steel));
+    this.tool.add(box([24.6, 0.9, 2.2], [5.3, 4.6, 5], steel));
+    for (const side of [-1, 1]) {
+      const jaw = box([0.7, 5.2, 2.2], [side * 6.4, 1.9, 5], steel);
+      this.tool.add(jaw);
+      this.jaws.push({
+        mesh: jaw,
+        closed: new THREE.Vector3(side * 6.4, 1.9, 5),
+        open: new THREE.Vector3(side * 7.3, 1.9, 5),
+      });
+    }
+
+    // glue between the block and the shelf it is bonded to
+    this.glue = box([11, 1, 6.4], [0, -2, 5], this.glueMaterial);
+    this.group.add(this.glue);
+    this.addLamp(new THREE.Vector3(-11, 6.5, 9), new THREE.Vector3(-3, -2, 5));
+    this.addLamp(new THREE.Vector3(-3, 8, 16), new THREE.Vector3(2, -2, 6.5));
+
+    this.labels.push(
+      { text: "photonic chip (fixed)", at: new THREE.Vector3(-5, 0.7, -9) },
+      { text: "fibre array (being aligned)", at: new THREE.Vector3(-6, 1.7, 8), parent: this.part },
+      { text: "hexapod: moves the part in 6 axes", at: new THREE.Vector3(17, -2.6, 10) },
+      { text: "glue", at: new THREE.Vector3(-5.6, -2, 8.4) },
+      { text: "UV lamps", at: new THREE.Vector3(-12.5, 8.6, 10.5) },
+    );
+  }
+
+  setStep(event: StepEvent): void {
+    super.setStep(event);
+    // the glue fills whatever gap is left between the shelf (y = -2.3) and the block
+    const bottom = -1.6 + this.part.position.y;
+    const height = Math.max(0.12, bottom + 2.3);
+    this.glue.scale.y = height;
+    this.glue.position.y = -2.3 + height / 2;
+    this.glue.position.x = this.part.position.x;
+  }
+
+  protected showLight(event: StepEvent): void {
+    event.channels.forEach((power, index) => {
+      const level = Math.max(0, Math.min(1, power));
+      this.waveguides[index].opacity = 0.08 + 0.92 * level;
+      this.facetSpots[index].opacity = 0.15 + 0.85 * level;
+    });
+  }
+}
+
+/** Scenario 2: registering the metasurface die under a grid of light spots. */
+export class MetasurfaceRig extends Rig {
+  readonly camera = { position: [-21, 26, 39] as [number, number, number], target: [3.5, 4, 0] as [number, number, number] };
+  readonly note = "8 × 8 light spots must land on 8 × 8 pixels. Motion is exaggerated; the inset is true scale.";
+  readonly microscope: MicroscopeSpec = {
+    spotRadius: 3.5,
+    targetSize: 4.5,
+    targetShape: "square",
+    window: 9,
+    views: [
+      { label: "centre pixel", leverX: 5, leverY: 5 },
+      { label: "corner pixel", leverX: 35, leverY: 35 },
+    ],
+  };
+  protected readonly display: AxisDisplay[] = [
+    { small: 0.05, largest: 3, shown: 0.45 },
+    { small: 0.05, largest: 3, shown: 0.45 },
+    { small: 2, largest: 30, shown: 0.5 },
+    { small: 0.02, largest: 0.3, shown: 4 * RAD },
+    { small: 0.02, largest: 0.3, shown: 4 * RAD },
+    { small: 0.05, largest: 1, shown: 5 * RAD },
+  ];
+  private outgoing: THREE.LineSegments;
+  private size: number;
+
+  constructor(weights: number[][]) {
+    super();
+    // model z (the optical axis) points up in the scene
+    this.toScene.makeRotationX(-Math.PI / 2);
+    const n = weights.length;
+    this.size = n;
+    const coordinate = (i: number) => i - (n - 1) / 2; // one scene unit is one 10 um pixel
+    const largest = Math.max(...weights.flat());
+
+    const table = box([44, 0.6, 40], [4, -4.1, 2], solid(PALETTE.table, { roughness: 0.9 }));
+    const housing = box([20, 1.8, 20], [0, -2.9, 0], solid(0x2c3e4d));
+    this.group.add(table, housing);
+
+    // the part: die on a small carrier
+    this.part.add(box([15, 0.6, 15], [0, -0.9, 0], solid(0x394b5a, { metalness: 0.4 })));
+    this.part.add(box([11, 0.6, 11], [0, -0.3, 0], solid(PALETTE.chip, { roughness: 0.3, metalness: 0.4 })));
+    for (let row = 0; row < n; row++) {
+      for (let column = 0; column < n; column++) {
+        const level = weights[row][column] / largest;
+        const colour = new THREE.Color(0x16222c).lerp(new THREE.Color(PALETTE.blue), 0.15 + 0.85 * level);
+        const pixel = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), new THREE.MeshBasicMaterial({ color: colour }));
+        pixel.rotation.x = -Math.PI / 2;
+        pixel.position.set(coordinate(column), 0.01, coordinate(row));
+        this.part.add(pixel);
+      }
+    }
+
+    // fixed optics: light arrives from the transmit side and leaves toward the receive side
+    const steel = solid(PALETTE.metal, { metalness: 0.6, roughness: 0.35 });
+    const source = new THREE.Vector3(-9, 12, 0);
+    const sink = new THREE.Vector3(9, 12, 0);
+    this.group.add(box([4, 2.2, 6], [-10.2, 13, 0], solid(0x2f4658, { metalness: 0.3 })));
+    this.group.add(box([4, 2.2, 6], [10.2, 13, 0], solid(0x2f4658, { metalness: 0.3 })));
+    const incoming: number[] = [];
+    const leaving: number[] = [];
+    const spotMaterial = new THREE.MeshBasicMaterial({
+      color: PALETTE.light,
+      transparent: true,
+      opacity: 0.85,
+      depthTest: false,
+    });
+    for (let row = 0; row < n; row++) {
+      for (let column = 0; column < n; column++) {
+        const x = coordinate(column);
+        const z = coordinate(row);
+        const spot = new THREE.Mesh(new THREE.CircleGeometry(0.35, 16), spotMaterial);
+        spot.rotation.x = -Math.PI / 2;
+        spot.position.set(x, 0.06, z);
+        spot.renderOrder = 5;
+        this.group.add(spot);
+        incoming.push(source.x, source.y, source.z, x, 0.06, z);
+        leaving.push(x, 0.06, z, sink.x, sink.y, sink.z);
+      }
+    }
+    const lines = (points: number[], opacity: number) => {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
+      geometry.setAttribute("color", new THREE.Float32BufferAttribute(new Array(points.length).fill(1), 3));
+      const material = new THREE.LineBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        opacity,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      return new THREE.LineSegments(geometry, material);
+    };
+    const arriving = lines(incoming, 0.16);
+    (arriving.material as THREE.LineBasicMaterial).color.set(PALETTE.light);
+    this.outgoing = lines(leaving, 0.5);
+    this.group.add(arriving, this.outgoing);
+
+    // gripper and hexapod
+    this.addHexapod(new THREE.Vector3(18, -3.8, 2), 4.6);
+    this.tool.add(box([1.2, 1.6, 1.2], [18, 1.8, 2], steel));
+    this.tool.add(box([11.5, 0.7, 2.6], [13.2, -0.9 + 1.2, 2], steel));
+    for (const side of [-1, 1]) {
+      const jaw = box([3.2, 1.3, 0.6], [8.3, -0.75, side * 7.8], steel);
+      const arm = box([0.8, 0.7, 6.4], [9.5, 0.3, side * 4.9], steel);
+      this.tool.add(arm, jaw);
+      this.jaws.push({
+        mesh: jaw,
+        closed: new THREE.Vector3(8.3, -0.75, side * 7.8),
+        open: new THREE.Vector3(8.3, -0.75, side * 8.7),
+      });
+    }
+
+    // glue pads under the corners of the carrier
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        this.group.add(box([2.4, 0.9, 2.4], [sx * 6.1, -1.6, sz * 6.1], this.glueMaterial));
+      }
+    }
+    this.addLamp(new THREE.Vector3(-12, 5, 12), new THREE.Vector3(-6, -1.4, 6));
+    this.addLamp(new THREE.Vector3(-13, 5, -10), new THREE.Vector3(-6, -1.4, -6));
+
+    this.labels.push(
+      { text: "metasurface die (being aligned)", at: new THREE.Vector3(-5.5, 0.3, 7), parent: this.part },
+      { text: "from transmit optics", at: new THREE.Vector3(-10.2, 14.8, 0) },
+      { text: "to receive optics", at: new THREE.Vector3(10.2, 14.8, 0) },
+      { text: "hexapod", at: new THREE.Vector3(18, -2.6, 7) },
+      { text: "glue pads", at: new THREE.Vector3(-7, -1.5, 8.2) },
+      { text: "UV lamps", at: new THREE.Vector3(-14, 6.8, 13) },
+    );
+  }
+
+  protected showLight(event: StepEvent): void {
+    // each row of pixels feeds one output channel: colour its outgoing rays by that power
+    const colours = this.outgoing.geometry.getAttribute("color") as THREE.BufferAttribute;
+    const n = this.size;
+    const tint = new THREE.Color();
+    for (let row = 0; row < n; row++) {
+      const level = Math.max(0, Math.min(1, event.channels[row] ?? 0));
+      tint.set(PALETTE.light).multiplyScalar(0.06 + 0.94 * level);
+      for (let column = 0; column < n; column++) {
+        const vertex = 2 * (row * n + column);
+        colours.setXYZ(vertex, tint.r, tint.g, tint.b);
+        colours.setXYZ(vertex + 1, tint.r, tint.g, tint.b);
+      }
+    }
+    colours.needsUpdate = true;
+  }
+}
+
+export function buildRig(scenario: string, trace: Trace): Rig {
+  return scenario === "metasurface" ? new MetasurfaceRig(trace.summary.W_ref) : new FiberArrayRig();
+}
