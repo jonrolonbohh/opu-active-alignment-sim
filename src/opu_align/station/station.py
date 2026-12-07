@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 import numpy as np
-from numpy.typing import NDArray
+from numpy.typing import ArrayLike, NDArray
 
 from opu_align.geometry.pose import Pose6D
 from opu_align.optics.models import OpticalModel
@@ -88,3 +88,16 @@ class AlignmentStation:
             matrix=measured_matrix,
             true_pose=self.true_pose,
         )
+
+    def run_inference(
+        self, weights: ArrayLike, inputs: ArrayLike, averages: int = 16
+    ) -> NDArray[np.float64]:
+        """Compute ``y = W x`` on the assembled unit: program weights, drive inputs, read outputs.
+
+        Averages several exposures, as a production test would, to beat down readout noise.
+        """
+        effective = self.model.effective_weights(weights, self.true_pose)
+        true_outputs = effective @ np.asarray(inputs, dtype=float)
+        self.wait(averages * self.meter.integration_s)
+        readings = [self.meter.read(true_outputs, self.rng) for _ in range(averages)]
+        return np.asarray(np.mean(readings, axis=0), dtype=float)

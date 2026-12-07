@@ -108,32 +108,41 @@ def default_pipeline(
     optimizer: Optimizer,
     capture_range: Pose6D,
     fine_merit: MeritFunction | None = None,
-    coarse: bool = True,
     lobe_pitch_um: float | None = None,
     skip_below: float = 0.05,
+    coarse_above: float = 1.5,
 ) -> StagedAlignment:
     """Build the standard recipe for a station, using ``optimizer`` for every local stage.
 
-    An axis joins the recipe only if its placement tolerance (``capture_range``) is more
-    than ``skip_below`` of its optical tolerance.
+    The order is set by sensitivity. Each axis's placement tolerance (``capture_range``)
+    is divided by its optical tolerance: the result says how many "beam widths" of
+    uncertainty that axis starts with.
+
+    * Below ``skip_below`` the axis is left alone: it is already good enough.
+    * Axis groups are aligned most-uncertain first.
+    * If the worst group starts more than ``coarse_above`` widths out, the detectors
+      may read nothing at all, so the recipe opens with a spiral scan on that group.
     """
     merit = fine_merit if fine_merit is not None else TotalPower()
-    worth_moving = capture_range.as_array() > skip_below * station.model.axis_scales().as_array()
-    active = {name for name, keep in zip(AXIS_NAMES, worth_moving, strict=True) if keep}
+    uncertainty = capture_range.as_array() / station.model.axis_scales().as_array()
+    widths = dict(zip(AXIS_NAMES, uncertainty, strict=True))
 
     def keep(*names: str) -> tuple[str, ...]:
-        return tuple(name for name in names if name in active)
+        return tuple(name for name in names if widths[name] > skip_below)
+
+    groups = [
+        (keep("x_um", "y_um", "rz_mrad"), "lateral + roll"),
+        (keep("z_um"), "working distance"),
+        (keep("rx_mrad", "ry_mrad"), "tip + tilt"),
+    ]
+    groups = [group for group in groups if group[0]]
+    groups.sort(key=lambda group: max(widths[name] for name in group[0]), reverse=True)
 
     stages: list[Stage] = []
-    if coarse:
-        stages.append(Stage("coarse", ("x_um", "y_um"), SpiralScan(), TotalPower(), "first light"))
-    groups = [
-        ("fine", keep("x_um", "y_um", "rz_mrad"), "lateral + roll"),
-        ("fine", keep("z_um"), "working distance"),
-        ("fine", keep("rx_mrad", "ry_mrad"), "tip + tilt"),
-        ("polish", keep("x_um", "y_um", "z_um", "rx_mrad", "ry_mrad", "rz_mrad"), "coupled polish"),
-    ]
-    for phase, axes, label in groups:
-        if axes:
-            stages.append(Stage(phase, axes, optimizer, merit, label))
+    first_axes = groups[0][0]
+    if len(first_axes) >= 2 and max(widths[name] for name in first_axes[:2]) > coarse_above:
+        stages.append(Stage("coarse", first_axes[:2], SpiralScan(), TotalPower(), "first light"))
+    stages += [Stage("fine", axes, optimizer, merit, label) for axes, label in groups]
+    everything = keep(*AXIS_NAMES)
+    stages.append(Stage("polish", everything, optimizer, merit, "coupled polish"))
     return StagedAlignment(stages, lobe_pitch_um=lobe_pitch_um)

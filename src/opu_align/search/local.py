@@ -127,7 +127,8 @@ class DitherGradient(Optimizer):
 
     The stage traces a small circle; the signal then ripples in step with the motion.
     Correlating the readings with cos and sin of the circle angle (a lock-in) gives the
-    gradient directly, and averaging over the whole circle rejects noise.
+    gradient directly, and averaging over the whole circle rejects noise. The loop gain
+    is halved whenever a step makes things worse, like a servo backing off from ringing.
     """
 
     radius: float = 0.3  # dither radius in beam widths
@@ -138,42 +139,54 @@ class DitherGradient(Optimizer):
     max_iterations: int = 40
     name: str = field(default="dither-gradient", init=False)
 
-    def run(self, probe: Probe, start: NDArray[np.float64]) -> Iterator[StepEvent]:
-        centre = np.asarray(start, dtype=float).copy()
+    def _lock_in(
+        self, probe: Probe, centre: NDArray[np.float64]
+    ) -> tuple[NDArray[np.float64], list[StepEvent]]:
+        """Dither each pair of axes around ``centre``; return d(log merit)/du and the events."""
         angles = 2.0 * np.pi * np.arange(self.points) / self.points
-        pairs = [(a, a + 1 if a + 1 < probe.dim else None) for a in range(0, probe.dim, 2)]
-        last = probe.measure(centre)
-        yield probe.event(last, "accept", note="start")
-        quiet_rounds = 0
+        gradient = np.zeros(probe.dim)
+        events = []
+        for first in range(0, probe.dim, 2):
+            second = first + 1 if first + 1 < probe.dim else None
+            readings = []
+            for angle in angles:
+                point = centre.copy()
+                point[first] += self.radius * np.cos(angle)
+                if second is not None:
+                    point[second] += self.radius * np.sin(angle)
+                sample = probe.measure(point)
+                readings.append(sample.merit)
+                events.append(probe.event(sample, "probe"))
+            signal = np.array(readings)
+            scale = 2.0 / (self.points * self.radius * max(float(signal.mean()), 0.05))
+            gradient[first] = scale * float(signal @ np.cos(angles))
+            if second is not None:
+                gradient[second] = scale * float(signal @ np.sin(angles))
+        return gradient, events
+
+    def run(self, probe: Probe, start: NDArray[np.float64]) -> Iterator[StepEvent]:
+        current = probe.measure(start)
+        yield probe.event(current, "accept", note="start")
+        gain, quiet_rounds = self.gain, 0
         for _ in range(self.max_iterations):
             if probe.exhausted or quiet_rounds >= 2:
                 break
-            step = np.zeros(probe.dim)
-            for first, second in pairs:
-                readings = []
-                for angle in angles:
-                    point = centre.copy()
-                    point[first] += self.radius * np.cos(angle)
-                    if second is not None:
-                        point[second] += self.radius * np.sin(angle)
-                    sample = probe.measure(point)
-                    readings.append(sample.merit)
-                    yield probe.event(sample, "probe")
-                signal = np.array(readings)
-                level = max(float(signal.mean()), _FLOOR)
-                scale = 2.0 / (self.points * self.radius * level)
-                step[first] = self.gain * scale * float(signal @ np.cos(angles))
-                if second is not None:
-                    step[second] = self.gain * scale * float(signal @ np.sin(angles))
+            gradient, events = self._lock_in(probe, current.u)
+            yield from events
+            step = gain * gradient
             norm = float(np.linalg.norm(step))
             if norm > self.max_step:
                 step *= self.max_step / norm
-            centre = centre + step
-            last = probe.measure(centre)
-            aux = {"gradient": [round(float(g), 4) for g in step / self.gain]}
-            yield probe.event(last, "accept", aux=aux)
+            aux = {"gradient": [round(float(g), 4) for g in gradient], "gain": gain}
+            trial = probe.measure(current.u + step)
+            if trial.merit >= current.merit or norm < self.tolerance:
+                current = trial
+                yield probe.event(trial, "accept", aux=aux)
+            else:
+                gain *= 0.5
+                yield probe.event(trial, "reject", note=f"overshoot: gain -> {gain:.3g}", aux=aux)
             quiet_rounds = quiet_rounds + 1 if norm < self.tolerance else 0
-        final = probe.measure(centre)
+        final = probe.measure(current.u)
         yield probe.event(final, "done", note="dither lock converged")
 
 

@@ -41,6 +41,14 @@ class OpticalModel(ABC):
         equally "large" to them and the problem is well conditioned.
         """
 
+    def effective_weights(self, weights: ArrayLike, pose: Pose6D) -> NDArray[np.float64]:
+        """The weight matrix a processor effectively applies when this joint sits at ``pose``.
+
+        By default the joint is on the input side: it attenuates and mixes the inputs
+        before they reach the weights, so ``W_eff = W @ H``.
+        """
+        return np.asarray(np.asarray(weights, dtype=float) @ self.response(pose), dtype=float)
+
     def channel_powers(self, pose: Pose6D, inputs: ArrayLike | None = None) -> NDArray[np.float64]:
         """Power on each output with the given inputs lit (all on by default)."""
         lit = np.ones(self.n_channels) if inputs is None else np.asarray(inputs, dtype=float)
