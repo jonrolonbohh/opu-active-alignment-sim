@@ -10,6 +10,7 @@ import type { PathPoint } from "./charts/heatmap.ts";
 import { MatrixView } from "./charts/matrix.ts";
 import { loadLandscapes, loadTrace, traceId } from "./data.ts";
 import type { DataIndex } from "./data.ts";
+import { LivePanel } from "./live/panel.ts";
 import { AXIS_LABELS, AXIS_UNITS, clear, formatNumber, h, setReadout } from "./dom.ts";
 import { TracePlayer } from "./player.ts";
 import { Scene3D } from "./scene/scene3d.ts";
@@ -51,6 +52,7 @@ export class Lab {
   private el!: Record<string, HTMLElement>;
   private scrubber!: HTMLInputElement;
   private controls!: HTMLElement;
+  private live!: LivePanel;
 
   constructor(root: HTMLElement, index: DataIndex, params: URLSearchParams) {
     this.root = root;
@@ -86,6 +88,7 @@ export class Lab {
       steps: this.player.length,
       playing: this.player.playing,
       view: this.shownView,
+      live: this.live.snapshot(),
     };
   }
 
@@ -96,6 +99,7 @@ export class Lab {
   dispose(): void {
     this.player.pause();
     this.scene.dispose();
+    this.live.dispose();
   }
 
   // ---- layout ---------------------------------------------------------------------
@@ -154,8 +158,14 @@ export class Lab {
       void this.refreshSeries();
     });
 
+    this.live = new LivePanel(this.index, {
+      current: () => this.trace,
+      settings: () => ({ ...this.state }),
+      show: (trace) => void this.present(trace, 0, true),
+    });
     this.root.append(
       this.controls,
+      this.live.element,
       h(
         "div",
         { class: "lab-grid" },
@@ -307,7 +317,15 @@ export class Lab {
     const s = this.state;
     this.player.pause();
     const id = traceId(s.scenario, s.optimizer, s.noise, s.start, s.comp);
-    const [trace, landscapes] = await Promise.all([loadTrace(id), loadLandscapes(s.scenario)]);
+    await this.present(await loadTrace(id), step, autoplay);
+    this.live.presetShown();
+  }
+
+  /** Show a trace: a preset that was just loaded, or one that "Run live" just computed. */
+  private async present(trace: Trace, step: number, autoplay: boolean): Promise<void> {
+    const s = this.state;
+    this.player.pause();
+    const landscapes = await loadLandscapes(s.scenario);
     this.trace = trace;
     this.landscapes = landscapes;
     this.paths.clear();
@@ -337,7 +355,8 @@ export class Lab {
     if (!this.trace) return;
     const s = this.state;
     let others: Series[] = [];
-    if (s.compare) {
+    // The overlay compares saved runs of the same unit, so it is skipped for a live run.
+    if (s.compare && this.trace.header.id !== "live") {
       const names = this.index.optimizers.filter((name) => name !== s.optimizer);
       const traces = await Promise.all(
         names.map((name) => loadTrace(traceId(s.scenario, name, s.noise, s.start, true))),

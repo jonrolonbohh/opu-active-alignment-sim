@@ -5,4 +5,6 @@ import { defineConfig } from "vite";
 export default defineConfig({
   base: "./",
   build: { target: "es2022", chunkSizeWarningLimit: 1500 },
+  // "Run live" loads Pyodide with a dynamic import inside a module worker.
+  worker: { format: "es" },
 });

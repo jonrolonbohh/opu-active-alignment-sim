@@ -73,6 +73,8 @@ export interface DataIndex {
   traces: TraceEntry[];
   coupling_golden: { dx: number; dy: number; tilt_mrad: number; gap: number; eta: number }[];
   kernel_sweep: KernelSweep;
+  /** File name of the Python wheel in ./py/, used by "Run live". */
+  wheel: string;
 }
 
 const BASE = new URL("./data/", document.baseURI).href;

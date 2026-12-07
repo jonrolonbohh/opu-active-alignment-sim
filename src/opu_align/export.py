@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from opu_align import __version__
 from opu_align.bonding.compensation import CureShiftCompensator
 from opu_align.compute.processor import OpticalProcessor, known_answer_vectors
 from opu_align.geometry.pose import Pose6D
@@ -158,6 +159,7 @@ def export_all(out_dir: Path, verbose: bool = True) -> list[str]:
         "traces": [],
         "coupling_golden": coupling_golden(),
         "kernel_sweep": kernel_sweep(),
+        "wheel": f"opu_align-{__version__}-py3-none-any.whl",
     }
     ids = []
     for name, scenario in SCENARIOS.items():
