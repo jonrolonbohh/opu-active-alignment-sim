@@ -296,7 +296,7 @@ const compare: Beat = {
   text: [
     "It depends on how noisy the meter is and how much a reading costs. Here the same unit is aligned by all four methods at three noise levels. Bar height is the number of readings for the whole job, including the spiral, the cure and the final checks, which are the same for everyone.",
     "Gradient ascent needs the fewest readings in every case. Dither and hill climb need the most: one pays for its circles, the other for its rejected nudges. Nelder–Mead sits in between.",
-    "Fewest readings is not the whole story: what matters is that the unit passes its final check, and all of these do. That is not guaranteed. In the Lab, the metasurface with hill climb, high noise and typical placement fails. And one run per method is an anecdote, not a statistic; the script *examples/03_search.py* in the repository prints the same comparison from the Python package.",
+    "Fewest readings is not the whole story: what matters is that the unit passes its final check, and all of these do. That is not guaranteed: with enough noise any of these methods can stall short of the peak. And one run per method is an anecdote, not a statistic; the script *examples/03_search.py* in the repository prints the same comparison from the Python package.",
     "In practice these are combined into a recipe: spiral to find light, check the channel pattern, climb on the fussy axes first (chapter 2's table says which), then polish all axes together.",
   ],
   takeaway: "Coarse then fine, fussy axes first, and a search matched to your noise. Then stop measuring and start gluing.",

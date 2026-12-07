@@ -65,6 +65,11 @@ class FiberArrayToPIC(OpticalModel):
     optimum that total power alone cannot tell from the real one.
 
     ``z = 0`` is the design working distance, where the fibre and waveguide waists coincide.
+    The pose's ``z`` axis points from the fibre toward the chip, so ``z > 0`` puts the
+    fibre closer than designed (its waist would fall past the facet plane) and ``z < 0``
+    pulls it back. Both cost the same light, because the loss depends on ``z**2``. Real
+    glass cannot be pushed into glass, so read ``z = 0`` as "the designed gap", not
+    "in contact".
     """
 
     beam: GaussianBeam = SMF28_AT_1550

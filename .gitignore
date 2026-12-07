@@ -14,10 +14,5 @@ web/dist/
 .superpowers/
 .DS_Store
 
-# unused Vite scaffold leftovers
-web/src/assets/
-web/src/counter.ts
-web/public/icons.svg
-
 # local tooling
 .claude/

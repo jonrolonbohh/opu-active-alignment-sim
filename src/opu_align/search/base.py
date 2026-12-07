@@ -135,7 +135,7 @@ class Probe:
             best_i=best.measurement.index,
             note=note,
             aux=aux,
-            truth={"q_true": [round(v, 5) for v in measurement.true_pose.as_array().tolist()]},
+            truth={"q_true": [round(v, 5) for v in self.station.truth_of(measurement).as_array()]},
         )
 
 

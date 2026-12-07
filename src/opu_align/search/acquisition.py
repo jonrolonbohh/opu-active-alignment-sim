@@ -60,3 +60,7 @@ class SpiralScan(Optimizer):
                 yield probe.event(sample, "accept", note=f"first light: merit {sample.merit:.2f}")
                 return
             yield probe.event(sample, "probe")
+        # Nothing found: say so and go back to where the part was loaded, rather than
+        # leaving the stage parked at the far end of the pattern.
+        home = probe.measure(start)
+        yield probe.event(home, "done", note="no light found within the scan range")

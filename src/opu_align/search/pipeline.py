@@ -41,6 +41,7 @@ class StagedAlignment:
 
     stages: list[Stage]
     lobe_pitch_um: float | None = None  # channel pitch, if neighbouring-channel lobes exist
+    min_light: float = 0.02  # mean power below this is "no light": nothing to register
     max_measurements_per_stage: int = 2000
     result: Pose6D = field(default_factory=Pose6D)
 
@@ -77,12 +78,18 @@ class StagedAlignment:
             offsets = range(-(n - 1), n)
             brightness = [float(np.diag(measurement.matrix, k).sum()) for k in offsets]
             offset = list(offsets)[int(np.argmax(brightness))]
+            lit = max(brightness) / n >= self.min_light
+            if not lit:
+                offset = 0  # the brightest diagonal is only noise: do not hop on it
             sample_merit = (
                 probe.merit.evaluate(measurement) if not probe.merit.needs_matrix else 0.0
             )
-            verdict = (
-                "channels registered" if offset == 0 else f"off by {offset:+d} channel(s): hop"
-            )
+            if not lit:
+                verdict = "no light to register, skipped"
+            elif offset == 0:
+                verdict = "channels registered"
+            else:
+                verdict = f"off by {offset:+d} channel(s): hop"
             yield StepEvent(
                 i=measurement.index,
                 t_s=measurement.time_s,
@@ -94,7 +101,7 @@ class StagedAlignment:
                 best_i=measurement.index,
                 note=f"topology check: {verdict}",
                 aux={"channel_offset": offset},
-                truth={"q_true": [round(v, 5) for v in measurement.true_pose.as_array().tolist()]},
+                truth={"q_true": [round(v, 5) for v in station.truth_of(measurement).as_array()]},
             )
             if offset == 0:
                 return

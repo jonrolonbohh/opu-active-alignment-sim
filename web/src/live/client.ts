@@ -36,22 +36,58 @@ export function traceDifference(a: Trace, b: Trace): number {
   return worst;
 }
 
+/** The few things this file needs from a web worker; tests pass in a stand-in. */
+export interface WorkerLike {
+  postMessage(message: WorkerRequest): void;
+  terminate(): void;
+  onmessage: ((event: MessageEvent<WorkerReply>) => void) | null;
+  onerror: ((event: ErrorEvent) => void) | null;
+}
+
+export interface LiveRunnerOptions {
+  createWorker?: () => WorkerLike;
+  /** Give up loading Python after this long (a stalled download would otherwise wait for ever). */
+  loadTimeoutMs?: number;
+}
+
+const realWorker = (): WorkerLike =>
+  new Worker(new URL("./worker.ts", import.meta.url), { type: "module" }) as unknown as WorkerLike;
+
 export class LiveRunner {
-  private worker: Worker | null = null;
+  private worker: WorkerLike | null = null;
   private nextId = 1;
   private waiting = new Map<number, { resolve: (result: LiveResult) => void; reject: (error: Error) => void }>();
+  private createWorker: () => WorkerLike;
+  private loadTimeoutMs: number;
   python = "";
+  /** True once the worker has crashed or been closed: no further runs are possible. */
+  dead = false;
+
+  constructor(options: LiveRunnerOptions = {}) {
+    this.createWorker = options.createWorker ?? realWorker;
+    this.loadTimeoutMs = options.loadTimeoutMs ?? 120_000;
+  }
 
   /** Load Python and the package. Resolves when ready; `onProgress` reports each stage. */
   start(wheelUrl: string, onProgress: (message: string) => void): Promise<void> {
     return new Promise((resolve, reject) => {
-      const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+      const worker = this.createWorker();
       this.worker = worker;
-      worker.onerror = (event) => reject(new Error(event.message || "the worker could not start"));
+      const timer = setTimeout(() => {
+        this.stop("the download timed out");
+        reject(new Error("loading Python timed out"));
+      }, this.loadTimeoutMs);
+      const fail = (message: string) => {
+        clearTimeout(timer);
+        this.stop(message);
+        reject(new Error(message)); // no effect if start-up already finished
+      };
+      worker.onerror = (event) => fail(event.message || "the Python worker crashed");
       worker.onmessage = (event: MessageEvent<WorkerReply>) => {
         const reply = event.data;
         if (reply.type === "progress") onProgress(reply.message);
         else if (reply.type === "ready") {
+          clearTimeout(timer);
           this.python = reply.python;
           resolve();
         } else if (reply.type === "result") {
@@ -64,7 +100,7 @@ export class LiveRunner {
           } catch (error) {
             entry?.reject(error instanceof Error ? error : new Error(String(error)));
           }
-        } else if (reply.id === null) reject(new Error(reply.message));
+        } else if (reply.id === null) fail(reply.message);
         else {
           this.waiting.get(reply.id)?.reject(new Error(reply.message));
           this.waiting.delete(reply.id);
@@ -75,6 +111,7 @@ export class LiveRunner {
   }
 
   run(args: LiveArgs): Promise<LiveResult> {
+    if (this.dead || !this.worker) return Promise.reject(new Error("the Python worker has stopped"));
     return new Promise((resolve, reject) => {
       const id = this.nextId++;
       this.waiting.set(id, { resolve, reject });
@@ -83,8 +120,16 @@ export class LiveRunner {
   }
 
   dispose(): void {
+    this.stop("the Python worker has stopped");
+  }
+
+  /** Shut the worker down and settle every run still waiting, so nothing hangs. */
+  private stop(reason: string): void {
+    this.dead = true;
     this.worker?.terminate();
     this.worker = null;
+    for (const entry of this.waiting.values()) entry.reject(new Error(reason));
+    this.waiting.clear();
   }
 
   private post(request: WorkerRequest): void {

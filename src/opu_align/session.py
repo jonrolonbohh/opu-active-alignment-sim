@@ -63,7 +63,10 @@ class AlignmentSession:
     events: list[StepEvent] = field(default_factory=list)
 
     def __post_init__(self) -> None:
-        rng = np.random.default_rng(self.seed)
+        # Two independent streams from one seed: how this unit was built (placement, joint)
+        # and what the station does to it (stage scatter, detector noise).
+        unit_stream, station_stream = np.random.SeedSequence(self.seed).spawn(2)
+        rng = np.random.default_rng(unit_stream)
         if self.placement_error is None:
             capture = self.scenario.capture_range.as_array()
             self.placement_error = Pose6D.from_array(rng.uniform(-1.0, 1.0, 6) * capture)
@@ -72,7 +75,7 @@ class AlignmentSession:
             self.scenario.model,
             meter=PowerMeter(relative_noise=NOISE_LEVELS[self.noise]),
             placement_error=self.placement_error,
-            seed=self.seed,
+            seed=station_stream,
         )
         self.processor = OpticalProcessor.reference(self.scenario.model.n_channels, seed=1)
         self.verifier = InferenceVerifier(self.processor, self.scenario.limits)
@@ -154,7 +157,7 @@ class AlignmentSession:
             best_i=measurement.index,
             note=note,
             aux=self.report.to_dict(),
-            truth={"q_true": rounded(measurement.true_pose.as_array())},
+            truth={"q_true": rounded(self.station.truth_of(measurement).as_array())},
         )
 
     # ---- results ------------------------------------------------------------------

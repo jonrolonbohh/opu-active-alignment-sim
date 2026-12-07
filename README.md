@@ -55,31 +55,30 @@ uv run opu-align run --scenario fiber-array --optimizer hill-climb
 ```text
 Fibre array to photonic chip (power feedback)
 optimizer hill-climb | noise medium | seed 3
-placement error (hidden from the search): x -82.87  y -52.64  z +18.08  rx +0.33  ry -1.62  rz -0.67
+placement error (hidden from the search): x +8.27  y -24.26  z +23.97  rx +0.47  ry -1.04  rz -1.19
 
 step               measurements  time [s]    merit
-coarse search               257       8.7   0.1407
-    - topology check: off by +1 channel(s): hop
+coarse search                36       1.2   0.2914
     - topology check: channels registered
-fine alignment               92       4.1   0.9908
-coupled polish               85       3.5   0.9912
-tack cure                     4       3.1   0.9330
+fine alignment               89       3.9   0.9884
+coupled polish               71       3.0   1.0018
+tack cure                     4       3.1   0.9618
     - pre-bond reading: UV on
-full cure                    30      30.3   0.9721
-fixture release               1       1.0   0.9938
+full cure                    30      30.3   0.9918
+fixture release               1       1.0   0.9909
     - fixture released: bond now holds the part
-verification                  1       7.7   0.9905
+verification                  1       7.7   0.9942
 
-pre-compensation offset: x +0.00  y +1.39  z +0.22  rx +0.00  ry +0.00  rz +0.00
-cure shift (measured):   x +0.20  y -1.58  z -0.24  rx +0.00  ry +0.00  rz +0.00
-merit before bond 0.9879 -> after release 0.9938
+pre-compensation offset: x -0.31  y +1.33  z +0.33  rx +0.00  ry +0.00  rz +0.00
+cure shift (measured):   x +0.14  y -1.16  z -0.27  rx -0.00  ry +0.00  rz -0.00
+merit before bond 0.9942 -> after release 0.9909
 
-  throughput                  0.9933 >= 0.944  ok
-  worst channel               0.9916 >= 0.89   ok
-  crosstalk                   0.0000 <= 0.01   ok
-  known-answer error [LSB]    0.0520 <= 0.5    ok
+  throughput                  0.9935 >= 0.944  ok
+  worst channel               0.9893 >= 0.89   ok
+  crosstalk                   0.0001 <= 0.01   ok
+  known-answer error [LSB]    0.0508 <= 0.5    ok
 
-cycle time 58.3 s, 489 measurements
+cycle time 50.2 s, 250 measurements
 RESULT: PASS
 ```
 
@@ -100,14 +99,14 @@ uv run opu-align tolerances
 uv run opu-align production
 ```
 
-`production` runs 40 units twice. Without compensation about a quarter pass. With it, the
+`production` runs 40 units twice. Without compensation about a third pass. With it, the
 compensator learns the average cure shift from the first few units and every later unit passes:
 
 ```text
-no compensation    yield  25.0%  after learning  22.9%
-                   XX..XXXXXXX.X.XXX..XX..XXXXX.XXXXXXXXX.X
-with compensation  yield  92.5%  after learning 100.0%
-                   XX..X...................................
+no compensation    yield  30.0%  after learning  34.3%
+                   XXXXXXX.XXXXXXXXX.....XXXXX.XX..XXXXX...
+with compensation  yield  87.5%  after learning 100.0%
+                   XXXXX...................................
 ```
 
 The four scripts in [`examples/`](examples) are one short, runnable lesson per topic.

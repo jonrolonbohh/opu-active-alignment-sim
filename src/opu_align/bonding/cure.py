@@ -40,7 +40,7 @@ class CureProcess:
         def monitor(phase: str, kind: str, note: str = "", conversion: float = 0.0) -> StepEvent:
             measurement = station.measure(matrix=merit.needs_matrix)
             return _event(
-                measurement, merit, phase, kind, note, {"conversion": round(conversion, 4)}
+                station, measurement, merit, phase, kind, note, {"conversion": round(conversion, 4)}
             )
 
         yield monitor("tack", "snapshot", "pre-bond reading: UV on")
@@ -65,6 +65,7 @@ class CureProcess:
 
 
 def _event(
+    station: AlignmentStation,
     measurement: Measurement,
     merit: MeritFunction,
     phase: str,
@@ -83,5 +84,5 @@ def _event(
         best_i=measurement.index,
         note=note,
         aux=dict(aux),
-        truth={"q_true": [round(v, 5) for v in measurement.true_pose.as_array().tolist()]},
+        truth={"q_true": [round(v, 5) for v in station.truth_of(measurement).as_array()]},
     )

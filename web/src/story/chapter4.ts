@@ -194,7 +194,7 @@ const ruined: Beat = {
   text: [
     "This is a real run from the simulator. The search has finished and the part is sitting on the peak, with essentially all the light getting through. UV on.",
     "First a short **tack** flash to grab the part, then the **full cure**. Watch the position creep as the glue shrinks, and the light fall with it. The gripper is still holding the part and resists some of the pull.",
-    "Then the gripper **lets go**. The stress stored in the glue relaxes, and the rest of the shift appears all at once. The finished unit is left with about 92 % of the light and fails its final check.",
+    "Then the gripper **lets go**. The stress stored in the glue relaxes, and the rest of the shift appears all at once. The finished unit is left with about 91 % of the light and fails its final check.",
     "Nothing went wrong with the search. The glue did this.",
   ],
   takeaway: "You can align perfectly and still ship a bad part. The job is not over until the glue has stopped moving.",
@@ -219,7 +219,7 @@ const learn: Beat = {
     "How does the station know the shift will be 1.3 µm? It **measures** it. For every unit it records where the part was before gluing and where it ended up.",
     "Each dot is one unit's cure shift. They scatter, but around a clear average, because the glue pulls the same way every time. That average is the *repeatable* part, and it can be cancelled. The scatter is the *random* part, and no offset can cancel it. Only a better joint design shrinks that.",
     "The first units are built with no offset (outlined in yellow) while the station gathers evidence. It starts compensating only when it has at least five units **and** the average is at least three times bigger than its own uncertainty. Chasing a pattern that is really just noise would make things worse.",
-    "Without compensation only about a third of the units pass. With it, every unit built after the learning phase passes.",
+    "Without compensation fewer than half of the units pass. With it, every unit built after the learning phase passes.",
   ],
   takeaway: "Cure shift has a repeatable part and a random part. Measure both. Cancel the first; design down the second.",
   show({ stage, controls, index }: BeatContext) {
@@ -294,7 +294,7 @@ const verify: Beat = {
   text: [
     "The light meter says the unit is bright. Chapter 1 showed that bright is not the same as *right*. So the last step asks the only question that matters: does it still compute?",
     "The station programs a known set of weights, sends in known inputs, and compares the answers with those of a perfect unit. Four checks, and all four must pass: **enough light overall**, **no weak channel**, **no leaks** of one answer's light into another, and **right answers**, each within half a step of the truth.",
-    "Flip between the two units from the last step. They were aligned identically; only the pre-offset differs. Notice *which* check the failed unit misses. Its answers are still right, because the station rescales brightness before comparing. But it has lost too much light to be trusted on a noisy day, so it is rejected.",
+    "Flip between the two units from the last step. They were aligned identically; only the pre-offset differs. Notice *which* checks the failed unit misses: the ones about light, not the one about answers. Its answers are still right, because the station rescales brightness before comparing. But it has lost too much light to be trusted on a noisy day, so it is rejected.",
   ],
   takeaway: "Verification closes the loop. The acceptance test is the computation itself, measured against a known reference.",
   async show({ stage, controls, index, animator }: BeatContext) {

@@ -57,6 +57,7 @@ export class Lab {
   private scrubber!: HTMLInputElement;
   private controls!: HTMLElement;
   private live!: LivePanel;
+  private errorBox = h("div", { class: "lab-error", role: "alert", "data-testid": "lab-error", hidden: true });
 
   constructor(root: HTMLElement, index: DataIndex, params: URLSearchParams) {
     this.root = root;
@@ -169,6 +170,7 @@ export class Lab {
     });
     this.root.append(
       this.controls,
+      this.errorBox,
       this.live.element,
       h(
         "div",
@@ -321,9 +323,25 @@ export class Lab {
     const s = this.state;
     const ticket = this.requests.begin();
     this.player.pause();
-    const trace = await loadTrace(traceId(s.scenario, s.optimizer, s.noise, s.start, s.comp));
-    if (!ticket.isCurrent()) return;
-    if (await this.present(trace, step, autoplay, ticket)) this.live.presetShown();
+    try {
+      const trace = await loadTrace(traceId(s.scenario, s.optimizer, s.noise, s.start, s.comp));
+      if (!ticket.isCurrent()) return;
+      this.showError(null);
+      if (await this.present(trace, step, autoplay, ticket)) this.live.presetShown();
+    } catch (error) {
+      if (ticket.isCurrent()) this.showError(error);
+      throw error; // still reaches window.__opu.errors for tests
+    }
+  }
+
+  /** Tell the user when a saved run could not be loaded, instead of silently showing the old one. */
+  private showError(error: unknown): void {
+    this.errorBox.hidden = error === null;
+    this.errorBox.textContent =
+      error === null
+        ? ""
+        : `That run could not be loaded (${error instanceof Error ? error.message : String(error)}). ` +
+          "Check the connection and pick it again.";
   }
 
   /**

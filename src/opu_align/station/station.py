@@ -2,7 +2,9 @@
 
 ``AlignmentStation.measure`` is the only door between the search algorithms and the
 physics. An optimizer commands a pose and gets back noisy numbers and a timestamp,
-exactly like software driving a real station. It never sees the true pose.
+exactly like software driving a real station. It never sees the true pose: a
+``Measurement`` holds only what a real station would report. The simulator keeps the
+truth in a separate log (``truth_of``) for plots, tests and the saved traces.
 """
 
 from __future__ import annotations
@@ -27,7 +29,6 @@ class Measurement:
     command: Pose6D
     channels: NDArray[np.float64]  # noisy power on each output channel
     matrix: NDArray[np.float64] | None  # noisy response matrix, if a basis sweep was run
-    true_pose: Pose6D  # ground truth, for plots and tests only
 
 
 @dataclass
@@ -36,7 +37,7 @@ class AlignmentStation:
     stage: Hexapod = field(default_factory=Hexapod)
     meter: PowerMeter = field(default_factory=PowerMeter)
     placement_error: Pose6D = field(default_factory=Pose6D)  # how the part sat when loaded
-    seed: int = 0
+    seed: int | np.random.SeedSequence = 0
     bond_shift: Pose6D = field(default_factory=Pose6D)  # motion added by the adhesive
     released: bool = False  # after fixture release the stage no longer holds the part
     clock_s: float = 0.0
@@ -45,6 +46,11 @@ class AlignmentStation:
     def __post_init__(self) -> None:
         self.rng = np.random.default_rng(self.seed)
         self._held_pose = Pose6D()
+        self._truth_log: dict[int, Pose6D] = {}
+
+    def truth_of(self, measurement: Measurement) -> Pose6D:
+        """The true pose at the moment of a measurement. For plots and tests, never the search."""
+        return self._truth_log[measurement.index]
 
     @property
     def true_pose(self) -> Pose6D:
@@ -73,20 +79,22 @@ class AlignmentStation:
         response = self.model.response(self.true_pose)
         exposures = self.model.n_channels if matrix else 1
         self.wait(exposures * self.meter.integration_s)
+        # ``channels`` always means the same thing: the power each detector sees, whichever
+        # input it came from. In a basis sweep that is the row sum of the measured matrix.
         measured_matrix = None
         if matrix:
             measured_matrix = self.meter.read(response, self.rng)
-            channels = np.diag(measured_matrix).copy()
+            channels = measured_matrix.sum(axis=1)
         else:
             channels = self.meter.read(response.sum(axis=1), self.rng)
         self.n_measurements += 1
+        self._truth_log[self.n_measurements] = self.true_pose
         return Measurement(
             index=self.n_measurements,
             time_s=self.clock_s,
             command=self.stage.commanded,
             channels=channels,
             matrix=measured_matrix,
-            true_pose=self.true_pose,
         )
 
     def run_inference(

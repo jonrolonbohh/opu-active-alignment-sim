@@ -209,6 +209,13 @@ export class LivePanel {
       );
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
+      if (this.runner.dead) {
+        // the worker is gone: take the inputs away rather than leave buttons that cannot work
+        this.inputs = null;
+        this.body.replaceChildren();
+        this.say("unavailable", `Live mode stopped (${reason}). Reload the page to try again; the saved runs still work.`);
+        return;
+      }
       this.say("ready", `That run failed: ${reason}`);
     } finally {
       for (const button of buttons) button.disabled = false;

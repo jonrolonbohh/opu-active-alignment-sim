@@ -56,7 +56,7 @@ def test_station_hides_placement_error_but_the_optics_see_it() -> None:
     assert at_zero.channels == pytest.approx(np.full(8, np.exp(-1.0)))
     cancelled = station.measure(Pose6D(y_um=-5.2))
     assert cancelled.channels == pytest.approx(np.ones(8))
-    assert cancelled.true_pose.y_um == pytest.approx(0.0)
+    assert station.truth_of(cancelled).y_um == pytest.approx(0.0)
     assert (at_zero.index, cancelled.index) == (1, 2)
     assert cancelled.time_s > at_zero.time_s > 0.0
 

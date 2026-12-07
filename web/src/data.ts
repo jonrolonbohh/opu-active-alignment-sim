@@ -88,6 +88,8 @@ function fetchJson<T>(file: string): Promise<T> {
       return response.json();
     });
     cache.set(file, pending);
+    // Remember successes only: after a failed download the next request tries again.
+    pending.catch(() => cache.delete(file));
   }
   return pending as Promise<T>;
 }

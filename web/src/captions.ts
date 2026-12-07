@@ -23,6 +23,7 @@ const LOCAL: Record<string, (event: StepEvent) => string> = {
     const note = event.note;
     if (note.startsWith("build")) return "Planting the first test points: a small triangle of guesses.";
     if (note === "expand") return "Flipping the worst point worked: stretch further the same way.";
+    if (note.startsWith("expand overshot")) return "Stretching further went too far: keep the flipped point instead.";
     if (note === "reflect") return "Flip the worst point through the others, like tumbling a triangle uphill.";
     if (note.startsWith("reflect failed")) return "The flip did not help.";
     if (note === "contract") return "Pull the worst point inward instead.";
@@ -36,10 +37,12 @@ export function captionFor(event: StepEvent, optimizer: string, compensated: boo
   switch (event.phase) {
     case "coarse":
       if (event.kind === "snapshot") {
+        if (note.includes("no light")) return "Channel check skipped: there is no light to check yet.";
         return note.includes("registered")
           ? "Channel check passed: every beam is landing on its own channel."
           : "Channel check: the light is real, but it is landing one channel over. Jump one whole channel spacing.";
       }
+      if (event.kind === "done") return "The spiral covered its whole range and found no light. Back to the start.";
       if (event.kind === "accept") return "First light! The detectors finally see something. Is it the right channel?";
       return "Spiral scan: stepping outward in a square spiral, looking for any light at all.";
     case "fine":

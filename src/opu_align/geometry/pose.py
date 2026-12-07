@@ -67,6 +67,14 @@ class Pose6D:
         return np.asarray(self.rotation_matrix() @ np.asarray(direction, dtype=float), dtype=float)
 
     def __add__(self, other: Pose6D) -> Pose6D:
+        """Add two poses axis by axis.
+
+        This is the small-angle shortcut: it ignores that a rotation also swings the
+        other pose's translation. For the errors simulated here (up to 100 um and a few
+        mrad) the neglected cross term is at most about 0.5 um, and it is zero at the
+        aligned pose where the tolerances matter. Use ``transform_points`` when exact
+        rigid-body composition is needed.
+        """
         return Pose6D.from_array(self.as_array() + other.as_array())
 
     def __sub__(self, other: Pose6D) -> Pose6D:

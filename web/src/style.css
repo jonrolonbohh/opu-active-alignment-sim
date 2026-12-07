@@ -97,6 +97,12 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .live-message { flex: 1 1 320px; font-size: 0.85rem; color: var(--muted); align-self: center; }
 .live-panel[data-status="unavailable"] .live-message { color: var(--orange); }
 
+.lab-error {
+  margin-bottom: 14px; padding: 10px 12px; border: 1px solid var(--orange); border-radius: var(--radius);
+  color: var(--orange); font-size: 0.9rem;
+}
+.lab-error[hidden] { display: none; }
+
 /* ---- lab layout ---- */
 .lab-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; }
 .lab-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.8fr) minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin-top: 14px; }

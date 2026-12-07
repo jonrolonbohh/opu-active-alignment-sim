@@ -230,8 +230,14 @@ class NelderMead(Optimizer):
             if reflected.merit > best.merit:
                 expanded = probe.measure(centroid + 2.0 * (centroid - worst.u))
                 yield probe.event(reflected, "probe", note="reflect")
-                simplex[-1] = expanded if expanded.merit > reflected.merit else reflected
-                yield probe.event(expanded, "accept", note="expand", aux=snapshot())
+                if expanded.merit > reflected.merit:
+                    simplex[-1] = expanded
+                    yield probe.event(expanded, "accept", note="expand", aux=snapshot())
+                else:
+                    simplex[-1] = reflected
+                    yield probe.event(
+                        expanded, "reject", note="expand overshot: keep the flip", aux=snapshot()
+                    )
             elif reflected.merit > second_worst.merit:
                 simplex[-1] = reflected
                 yield probe.event(reflected, "accept", note="reflect", aux=snapshot())

@@ -9,6 +9,14 @@ The catch is the word "always". Compensating a shift whose mean is not well
 established just adds your estimation error to every unit. So each axis is only
 compensated once enough units have been measured *and* the mean shift stands clear
 of its own uncertainty.
+
+A note on the threshold. With only a handful of units the ratio mean / standard error
+follows Student's t, not a normal curve. "Three standard errors" at five units is
+crossed by pure chance about 4 % of the time per axis (0.3 % would need about 6.6
+standard errors at five units, and the rule tightens by itself as units accumulate:
+1.5 % at ten, 0.6 % at thirty). That is accepted on purpose: a false alarm applies an
+offset of roughly the size of the estimation error, which costs little, while waiting
+for near-certainty costs the yield of every unit built meanwhile.
 """
 
 from __future__ import annotations

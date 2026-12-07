@@ -171,7 +171,7 @@ def test_export_writes_every_preset(tmp_path) -> None:  # type: ignore[no-untype
 def test_cli_run_prints_a_verdict(capsys) -> None:  # type: ignore[no-untyped-def]
     assert main(["run", "--scenario", "fiber-array", "--optimizer", "hill-climb"]) == 0
     assert "RESULT: PASS" in capsys.readouterr().out
-    assert main(["run", "--scenario", "fiber-array", "--no-compensation", "--seed", "5"]) == 1
+    assert main(["run", "--scenario", "fiber-array", "--no-compensation", "--seed", "4"]) == 1
     assert "RESULT: FAIL" in capsys.readouterr().out
     assert main(["tolerances", "--scenario", "metasurface"]) == 0
     assert "rx_mrad" in capsys.readouterr().out
