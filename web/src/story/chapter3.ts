@@ -165,7 +165,7 @@ async function replay({ stage, controls, animator, go }: BeatContext, options: R
 const spiral: Beat = {
   title: "First, find any light at all",
   text: [
-    "When the part is first set down it may be 100 µm from where it should be, while the spot of light is only about 5 µm across. Almost everywhere the meter reads zero. On flat ground there is no slope to follow, so clever methods have nothing to work with.",
+    "When the part is first set down it may be 100 µm from where it should be, while the spot of light is only about 10 µm across. Almost everywhere the meter reads zero. On flat ground there is no slope to follow, so clever methods have nothing to work with.",
     "So the first move is simple and thorough: step outward in a **spiral** from the starting position, taking a reading at each step, until the meter shows anything at all. That moment is called **first light**.",
     "Then one sanity check before climbing. Remember the false summit from chapter 2? The station looks at the pattern across the eight channels. If the light is landing one channel over, it jumps one whole channel spacing (127 µm) and carries on from there. Watch for the jump at the end of this replay.",
   ],

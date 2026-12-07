@@ -4,7 +4,8 @@
 import * as THREE from "three";
 
 import type { StepEvent, Trace } from "../trace.ts";
-import type { MicroscopeSpec } from "./microscope.ts";
+import { METASURFACE_MICROSCOPE } from "./microscope-math.ts";
+import type { MicroscopeSpec } from "./microscope-math.ts";
 import { box, exaggerate, glow, Hexapod, lightCone, PALETTE, rod, solid } from "./parts.ts";
 
 export interface Label {
@@ -115,6 +116,7 @@ export class FiberArrayRig extends Rig {
     targetSize: 5.2,
     targetShape: "ring",
     window: 14,
+    spotMoves: 1,
     views: [
       { label: "channel 1", leverX: -444.5, leverY: 0 },
       { label: "channel 8", leverX: 444.5, leverY: 0 },
@@ -217,16 +219,7 @@ export class FiberArrayRig extends Rig {
 export class MetasurfaceRig extends Rig {
   readonly camera = { position: [-21, 26, 39] as [number, number, number], target: [3.5, 4, 0] as [number, number, number] };
   readonly note = "8 × 8 light spots must land on 8 × 8 pixels. Motion is exaggerated; the inset is true scale.";
-  readonly microscope: MicroscopeSpec = {
-    spotRadius: 3.5,
-    targetSize: 4.5,
-    targetShape: "square",
-    window: 9,
-    views: [
-      { label: "centre pixel", leverX: 5, leverY: 5 },
-      { label: "corner pixel", leverX: 35, leverY: 35 },
-    ],
-  };
+  readonly microscope: MicroscopeSpec = METASURFACE_MICROSCOPE;
   protected readonly display: AxisDisplay[] = [
     { small: 0.05, largest: 3, shown: 0.45 },
     { small: 0.05, largest: 3, shown: 0.45 },

@@ -164,6 +164,10 @@ export class LivePanel {
     const current = this.host.current();
     if (!this.runner || !this.inputs || !current || this.status === "running") return;
     const settings = this.host.settings();
+    if (current.header.scenario.name !== settings.scenario) {
+      this.say("ready", "The run above is still loading. Press Run again in a moment.");
+      return;
+    }
     const range = this.captureRange();
     const within = (input: HTMLInputElement, limit: number) => {
       const value = Number(input.value);
@@ -190,6 +194,12 @@ export class LivePanel {
     try {
       const result = await this.runner.run(args);
       this.lastSeconds = result.seconds;
+      const now = this.host.settings();
+      const unchanged = (["scenario", "optimizer", "noise", "comp"] as const).every((key) => now[key] === settings[key]);
+      if (!unchanged) {
+        this.say("ready", "The settings changed while that run was computing, so it was not shown. Press Run again.");
+        return;
+      }
       const verdict = result.trace.summary.verdict.pass ? "PASS" : "FAIL";
       this.host.show(result.trace);
       this.say(

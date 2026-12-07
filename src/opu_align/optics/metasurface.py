@@ -16,6 +16,13 @@ is a difference of error functions, which gives the effective weights in closed 
 * ``rx, ry`` tilt the mirror-like surface, steering the reflected light off the
   collection optics by twice the tilt times the working distance: the gain ``G``.
 
+The tilt term is a deliberately harsh stand-in, not part of one consistent lens
+prescription. The crosstalk kernel assumes each beam is *focused* on its pixel; the tilt
+term treats the die as a fold mirror whose reflection must still land on a small mode
+after a long lever arm, as it would in a collimated leg of the path. In a pure imaging
+relay (each pixel re-imaged onto its waveguide) die tilt would be forgiven to tens of
+milliradians. See ``pointing_gain`` and PROVENANCE.md.
+
 This generalises the two-channel teaching model ``W_eff = g C W``.
 """
 
@@ -101,7 +108,13 @@ class MetasurfaceRegistration(OpticalModel):
         return np.asarray(self.pointing_gain(pose) * mixed, dtype=float)
 
     def pointing_gain(self, pose: Pose6D) -> float:
-        """Collection efficiency lost to tilt: the reflection moves by 2 * tilt * distance."""
+        """Collection efficiency lost to tilt: the reflection moves by 2 * tilt * distance.
+
+        Fold-mirror picture: a tilt ``t`` turns the reflected beam by ``2 t``, which after
+        ``working_distance_um`` is a sideways miss of ``2 t L`` at a mode of radius
+        ``collection_waist_um``. With L = 20 mm and w = 5.2 um, 1 dB is lost at about
+        0.06 mrad. This is independent of the focused-spot kernel above (see module notes).
+        """
         walk_x = 2.0 * pose.ry_mrad * 1e-3 * self.working_distance_um
         walk_y = 2.0 * pose.rx_mrad * 1e-3 * self.working_distance_um
         return math.exp(-(walk_x**2 + walk_y**2) / self.collection_waist_um**2)

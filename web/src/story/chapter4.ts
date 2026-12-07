@@ -24,7 +24,7 @@ const shrink: Beat = {
   title: "Glue shrinks as it sets",
   text: [
     "The part is in the perfect spot. It now has to stay there for years, so it is glued: a bead of liquid adhesive that hardens when ultraviolet (UV) light shines on it.",
-    "Hardening means the glue's molecules link up and pack closer together. Closer packing means the glue **shrinks**, by about 1 % in every direction for this type.",
+    "Hardening means the glue's molecules link up and pack closer together. Closer packing means the glue **shrinks**. This simulation assumes about 1 % in every direction, which is deliberately pessimistic: low-shrink optical adhesives are nearer 0.4 %.",
     "One percent sounds like nothing. But the bead is about 500 µm long, so it wants to shorten by 5 µm, and it drags the part along. If the glue were perfectly even the pulls from each side would cancel. It never is. Here one side pulls 24 % harder, and the part ends up 1.3 µm away: half of the entire 1 dB tolerance from chapter 2.",
     "This movement has a name: **cure shift**.",
   ],

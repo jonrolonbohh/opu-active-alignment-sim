@@ -146,7 +146,7 @@ under each question. Generated from `web/src/quiz-data.ts` by `npm run quiz:md`;
 
 <details><summary>Answer</summary>
 
-**A.** Position tolerance scales with w; tilt tolerance scales with 1/w. A wide spot overlaps well when shifted, but its far-apart edges slip out of step at a smaller angle. It is why the metasurface joint, with wide beams, is tilt-critical. *(Story: chapter 2, step 3.)*
+**A.** Position tolerance scales with w; tilt tolerance scales with 1/w. A wide spot overlaps well when shifted, but its far-apart edges slip out of step at a smaller angle. It is why collimators, with their wide beams, are fussy about tilt and relaxed about position. *(Story: chapter 2, step 3.)*
 
 </details>
 
@@ -200,7 +200,7 @@ under each question. Generated from `web/src/quiz-data.ts` by `npm run quiz:md`;
 
 <details><summary>Answer</summary>
 
-**A.** The part may start 100 µm off while the light spot is 5 µm wide. On flat ground every clever method is blind. The spiral's only job is to find first light. *(Story: chapter 3, step 2.)*
+**A.** The part may start 100 µm off while the light spot is about 10 µm wide. On flat ground every clever method is blind. The spiral's only job is to find first light. *(Story: chapter 3, step 2.)*
 
 </details>
 
@@ -278,7 +278,7 @@ under each question. Generated from `web/src/quiz-data.ts` by `npm run quiz:md`;
 
 <details><summary>Answer</summary>
 
-**C.** The tolerance table sets the order. For the fibre joint that is sideways position; for the metasurface, where wide beams travel 20 mm, it is tilt. A final polish moves all axes together. *(Story: chapter 3, step 8.)*
+**C.** The tolerance table sets the order. For the fibre joint that is sideways position; for the metasurface, modelled here as a mirror aiming at a small target 20 mm away, it is tilt. A final polish moves all axes together. *(Story: chapter 3, step 8.)*
 
 </details>
 
@@ -427,8 +427,8 @@ Answer each in plain words in under a minute, then check the points.
 <details><summary>A good answer covers</summary>
 
 - Compute the 1 dB tolerance of each axis from the beam sizes.
-- Compare with the placement uncertainty: ratio above 1 needs a search.
-- Fussiest first; skip axes already inside tolerance; polish together at the end.
+- Compare with the placement uncertainty: a ratio above 1 must be aligned; far above 1 needs a search for first light.
+- Fussiest first; touch up axes between about 0.1 and 1; skip axes below about 0.1; polish together at the end.
 
 </details>
 

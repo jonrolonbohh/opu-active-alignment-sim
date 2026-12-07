@@ -9,7 +9,7 @@ an assumption chosen to be physically plausible. This page lists each one.
 
 | Claim used here | Status | Source |
 |---|---|---|
-| Light path: transmit photonic chip → fan-out optics → reflective programmable metasurface → fan-in optics → receive photonic chip | Public | Neurophos white paper and product page; patent application WO2025151899 |
+| Light path: transmit photonic chip → fan-out optics → reflective programmable metasurface → fan-in optics → receive photonic chip | Public | Neurophos white paper and product page. (A patent application, WO2025151899, is cited in secondary material; I could not re-verify that number, so treat it as unconfirmed) |
 | The metasurface holds the weights; reflected light is input × weight; summing along one direction is the optical add | Public | Same |
 | Metasurface reflectance tunable over roughly 10–55 % | Public (company experiment) | White paper |
 | 4-bit weights and outputs (INT4 / FP4) | Public (design target) | Product page |
@@ -25,7 +25,7 @@ an assumption chosen to be physically plausible. This page lists each one.
 | Metasurface pixel pitch | 10 µm, 90 % fill | Public claims range from about 5 to 10 µm |
 | Spot on the metasurface | Gaussian, w₀ = 3.5 µm | Chosen so an aligned spot sits inside one pixel |
 | Simulated tile | 8 × 8, standing in for every 128th row and column of a 1024-wide array | Lets roll act through a realistic ~4.5 mm lever arm |
-| Working distance and collection mode | 20 mm, w = 5.2 µm | Illustrative; sets the micro-radian tilt tolerance |
+| Working distance and collection mode | 20 mm, w = 5.2 µm | Illustrative and deliberately harsh: tilt is costed as if the die were a fold mirror whose reflection must land on a 5.2 µm mode 20 mm away (miss = 2 × tilt × distance), giving about 0.06 mrad for 1 dB. See the note on tilt below |
 | Placement (capture) range | ±100 µm, ±2 mrad for the fibre array; ±3 µm, ±0.3 mrad for the die after vision pre-alignment | Illustrative |
 | Stage | 0.2 / 0.2 / 0.08 µm and 2.5–5 µrad steps; ~0.05 µm and 2 µrad repeatability | PI H-811.I2 hexapod datasheet |
 | Detector noise | 0.2 %, 1 %, 4 % relative ("low", "medium", "high") | Illustrative |
@@ -50,3 +50,14 @@ Polarisation, wavelength dependence, coherent interference between channels, the
 cure, stage backlash and hexapod pivot-point errors, adhesive creep and humidity ageing, and the
 real optical prescription of any product. The fibre-array model treats channels as independent
 Gaussian modes; the metasurface model treats spots as incoherent Gaussian intensity profiles.
+
+**Tilt of the metasurface die is a worst-case stand-in.** Two separate simplifications meet in
+that model. The crosstalk kernel assumes each beam is focused to a 3.5 µm spot on its pixel. The
+tilt term assumes the reflected light behaves like a beam in a collimated leg of the path: the die
+acts as a fold mirror, and a 20 mm lever arm turns a small tilt into a sideways miss at a 5.2 µm
+mode. That gives a tolerance near 0.06 mrad for 1 dB. These are not one consistent lens
+prescription. In a pure imaging relay, where each pixel is re-imaged onto its waveguide, die tilt
+would be forgiven to tens of milliradians, and the micro-radian sensitivity would sit on the
+collimators and fold mirrors elsewhere in the path. The harsh version is kept because it exercises
+a tilt-first recipe; it lives in one function (`MetasurfaceRegistration.pointing_gain`) and is easy
+to swap.

@@ -277,8 +277,8 @@ const ranked: Beat = {
   text: [
     "A rigid part can be out of place in six independent ways (engineers say **six degrees of freedom**): it can slide left–right, up–down or forward–back, and it can tilt like a nod, a head-shake or a roll.",
     "For each one, ask two questions. How much error costs 1 dB (the **tolerance**)? And how far off might the part be when it is first set down (the **starting uncertainty**)?",
-    "Divide the second by the first. Far above 1, that axis *must* be searched. Below 1, the part is already good enough on that axis, so leave it alone.",
-    "Flip between the two joints. For the fibre joint only sideways position needs work. For the metasurface, where wide beams travel 20 mm, **tilt** is the fussy axis and has to be aligned first.",
+    "Divide the second by the first. Above 1, the part starts outside tolerance on that axis and *must* be aligned. Between roughly 0.1 and 1 it starts inside tolerance but still wastes a visible slice of light, so it gets a quick touch-up. Below about 0.1, leave it alone: moving it costs more time than it wins.",
+    "Flip between the two joints. For the fibre joint, sideways position needs a real search, gap and roll get a touch-up, and the two tilts are left alone. The metasurface joint is modelled as a mirror that must send its light 20 mm to a target about 10 µm wide, so **tilt** is the fussy axis and is aligned first. (That mirror picture is a deliberately harsh assumption; the project's PROVENANCE file says why.)",
   ],
   takeaway: "The tolerance table writes the recipe: which axes to search, and in what order.",
   show({ stage, controls, index }: BeatContext) {
@@ -303,13 +303,16 @@ const ranked: Beat = {
         const unit = tolerance.unit === "um" ? "µm" : "mrad";
         const start = info.capture_range[axis];
         const ratio = start / tolerance.width_1db;
+        // the same three bands the recipe uses: align, touch up, or skip (see search/pipeline.py)
         const needsSearch = ratio > 1;
+        const verdict = ratio > 1 ? "must align" : ratio > 0.1 ? "touch up" : "leave it";
+        const colour = ratio > 1 ? C.orange : ratio > 0.1 ? C.blue : C.green;
         svg.append(label(8, y - 9, AXIS_PLAIN[axis], { fill: C.fg, "font-size": 13, "text-anchor": "start" }));
         svg.append(label(columns[0], y + 9, `±${tolerance.width_1db < 1 ? tolerance.width_1db.toFixed(2) : tolerance.width_1db.toFixed(1)} ${unit}`, { "font-size": 12, "text-anchor": "end" }));
         svg.append(label(columns[1], y + 9, `±${start} ${unit}`, { "font-size": 12, "text-anchor": "end" }));
-        svg.append(label(columns[2], y + 9, needsSearch ? "search it" : "leave it", { fill: needsSearch ? C.orange : C.green, "font-size": 12, "text-anchor": "end" }));
+        svg.append(label(columns[2], y + 9, verdict, { fill: colour, "font-size": 12, "text-anchor": "end" }));
         const from = Math.min(position(1), position(ratio));
-        svg.append(s("rect", { x: from, y: y - 10, width: Math.max(2, Math.abs(position(ratio) - position(1))), height: 20, rx: 3, fill: needsSearch ? C.orange : C.green, opacity: 0.85 }));
+        svg.append(s("rect", { x: from, y: y - 10, width: Math.max(2, Math.abs(position(ratio) - position(1))), height: 20, rx: 3, fill: colour, opacity: 0.85 }));
         svg.append(label(position(ratio) + (needsSearch ? 6 : -6), y, `${ratio >= 10 ? ratio.toFixed(0) : ratio.toFixed(2)}×`, { fill: C.fg, "font-size": 12, "text-anchor": needsSearch ? "start" : "end" }));
       });
       holder.replaceChildren(svg);

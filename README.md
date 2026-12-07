@@ -83,8 +83,8 @@ cycle time 58.3 s, 489 measurements
 RESULT: PASS
 ```
 
-The same recipe with compensation switched off prints `RESULT: FAIL`, because the glue pulls the
-part off its peak and nothing was done about it:
+The metasurface joint with compensation switched off prints `RESULT: FAIL`, because the glue
+pulls the die off its peak and nothing was done about it:
 
 ```bash
 uv run opu-align run --scenario metasurface --optimizer gradient-ascent --no-compensation

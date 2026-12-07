@@ -2,18 +2,8 @@
 // The 3D view exaggerates motion so you can see it; this view does not.
 
 import { cssVar } from "../dom.ts";
-
-export interface MicroscopeSpec {
-  /** Radius of the light spot [um]. */
-  spotRadius: number;
-  /** Radius of the round target mode [um], or half-width of the square pixel. */
-  targetSize: number;
-  targetShape: "ring" | "square";
-  /** Half-width of the window [um]. */
-  window: number;
-  /** Two places to look at, each with its lever arm from the centre of the part [um]. */
-  views: { label: string; leverX: number; leverY: number }[];
-}
+import { spotOffset } from "./microscope-math.ts";
+import type { MicroscopeSpec } from "./microscope-math.ts";
 
 export class Microscope {
   private canvas = document.createElement("canvas");
@@ -46,7 +36,6 @@ export class Microscope {
     if (!ctx) return;
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, box.width, box.height);
-    const [x, y, , , , roll] = this.pose;
     const fg = cssVar("--muted") || "#bccbd6";
     const orange = cssVar("--orange") || "#e7ad78";
     const blue = cssVar("--blue") || "#79bfe1";
@@ -59,9 +48,7 @@ export class Microscope {
     spec.views.forEach((view, index) => {
       const cx = panel * (index + 0.5);
       const cy = 18 + size / 2;
-      // roll (in mrad) swings points that sit away from the centre
-      const dx = x - roll * 1e-3 * view.leverY;
-      const dy = y + roll * 1e-3 * view.leverX;
+      const [dx, dy] = spotOffset(spec, view, this.pose);
       ctx.save();
       ctx.beginPath();
       ctx.rect(cx - size / 2, cy - size / 2, size, size);

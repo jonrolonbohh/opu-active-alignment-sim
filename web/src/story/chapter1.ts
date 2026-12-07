@@ -276,7 +276,7 @@ const kernel: Beat = {
   text: [
     "Here is an 8 × 8 grid: 64 weights, 8 inputs, 8 answers. Each spot of light is a soft-edged blob about 7 µm across, landing on a pixel 10 µm wide. (A human hair is about 70 µm.)",
     "Slide the grid sideways. Light spills onto neighbouring pixels, the weights the light actually *experiences* get blurred, and the answers drift away from the right ones.",
-    "The detectors can tell 16 brightness levels apart. Call one level a **step**. An answer counts as correct if it is within **half a step** of the truth. Watch how little shift that allows.",
+    "The detectors can tell 16 brightness levels apart. Call one level a **step**. An answer counts as correct if it is within **half a step** of the truth. Here the raw answers are judged, with no recalibration. Watch how little shift that allows. (The final test in chapter 4 is a little kinder: it first corrects the overall brightness, as a real system would, then applies the same half-step rule.)",
     "At exactly 10 µm, one whole pixel over, every spot is neatly centred on a pixel again. Bright, tidy, and completely wrong. Remember this trap. It returns in chapter 3.",
   ],
   takeaway: "Sub-micron alignment is not perfectionism. Here the whole error budget is spent after about 2 µm of shift.",

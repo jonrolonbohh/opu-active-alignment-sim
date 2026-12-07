@@ -14,6 +14,8 @@ import { LivePanel } from "./live/panel.ts";
 import { AXIS_LABELS, AXIS_UNITS, clear, formatNumber, h, setReadout } from "./dom.ts";
 import { TracePlayer } from "./player.ts";
 import { Scene3D } from "./scene/scene3d.ts";
+import { LatestOnly } from "./latest.ts";
+import type { Ticket } from "./latest.ts";
 import type { Landscape, StepEvent, Trace } from "./trace.ts";
 
 const OPTIMIZER_NAMES: Record<string, string> = {
@@ -41,6 +43,8 @@ export class Lab {
   private landscapes: Landscape[] = [];
   private paths = new Map<string, PathPoint[]>();
   private shownView = "";
+  /** Loads can overlap (a slow fetch, a live run): only the newest may touch the screen. */
+  private requests = new LatestOnly();
   private root: HTMLElement;
   private index: DataIndex;
 
@@ -315,30 +319,44 @@ export class Lab {
 
   private async load(step: number, autoplay: boolean): Promise<void> {
     const s = this.state;
+    const ticket = this.requests.begin();
     this.player.pause();
-    const id = traceId(s.scenario, s.optimizer, s.noise, s.start, s.comp);
-    await this.present(await loadTrace(id), step, autoplay);
-    this.live.presetShown();
+    const trace = await loadTrace(traceId(s.scenario, s.optimizer, s.noise, s.start, s.comp));
+    if (!ticket.isCurrent()) return;
+    if (await this.present(trace, step, autoplay, ticket)) this.live.presetShown();
   }
 
-  /** Show a trace: a preset that was just loaded, or one that "Run live" just computed. */
-  private async present(trace: Trace, step: number, autoplay: boolean): Promise<void> {
-    const s = this.state;
+  /**
+   * Show a trace: a preset that was just loaded, or one that "Run live" just computed.
+   * Everything is drawn from the trace's own header, never from the controls, so a trace can
+   * not be shown against another assembly's landscape. Returns false if a newer request won.
+   */
+  private async present(
+    trace: Trace,
+    step: number,
+    autoplay: boolean,
+    ticket: Ticket = this.requests.begin(),
+  ): Promise<boolean> {
+    const scenario = trace.header.scenario.name;
     this.player.pause();
-    const landscapes = await loadLandscapes(s.scenario);
+    const landscapes = await loadLandscapes(scenario);
+    if (!ticket.isCurrent()) return false;
     this.trace = trace;
     this.landscapes = landscapes;
     this.paths.clear();
     for (const land of landscapes) this.paths.set(land.view, tracePath(trace, land));
     this.shownView = "";
     this.scrubber.max = String(trace.events.length - 1);
-    this.scene.setScenario(s.scenario, trace);
-    const limits = this.index.scenarios[s.scenario].limits;
-    this.convergence.limit = s.scenario === "fiber-array" ? limits.min_throughput : null;
-    await this.refreshSeries();
+    this.scene.setScenario(scenario, trace);
+    const limits = this.index.scenarios[scenario].limits;
+    this.convergence.limit = scenario === "fiber-array" ? limits.min_throughput : null;
+    // The player and this.trace change together, before the next await.
     this.player.load(trace, step);
     this.syncTransport();
+    await this.refreshSeries();
+    if (!ticket.isCurrent()) return false;
     if (autoplay && !matchMedia("(prefers-reduced-motion: reduce)").matches) this.player.play();
+    return true;
   }
 
   private seriesOf(trace: Trace): Series {
@@ -352,19 +370,21 @@ export class Lab {
   }
 
   private async refreshSeries(): Promise<void> {
-    if (!this.trace) return;
+    const shown = this.trace;
+    if (!shown) return;
     const s = this.state;
     let others: Series[] = [];
     // The overlay compares saved runs of the same unit, so it is skipped for a live run.
-    if (s.compare && this.trace.header.id !== "live") {
+    if (s.compare && shown.header.id !== "live") {
       const names = this.index.optimizers.filter((name) => name !== s.optimizer);
       const traces = await Promise.all(
         names.map((name) => loadTrace(traceId(s.scenario, name, s.noise, s.start, true))),
       );
       others = traces.map((trace) => this.seriesOf(trace));
     }
+    if (shown !== this.trace) return; // a newer trace arrived while the overlay was loading
     this.convergence.xLabel = s.xAxis === "time" ? "station time [s]" : "measurements";
-    this.convergence.setSeries(this.seriesOf(this.trace), others);
+    this.convergence.setSeries(this.seriesOf(shown), others);
     this.convergence.setCursor(this.player.index);
   }
 

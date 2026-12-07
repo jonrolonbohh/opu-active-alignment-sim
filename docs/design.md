@@ -1,4 +1,4 @@
-# OPU Active-Alignment Simulator — design and build plan
+# OPU Active-Alignment Simulator — design notes
 
 ## Context
 
@@ -46,8 +46,8 @@ Mermaid class diagram and a "read in this order" list.
 
 - `geometry/pose.py` — `Pose6D`, rigid transforms.
 - `optics/coupling.py` — `GaussianBeam`, overlap functions, tolerance table (1 dB width per axis).
-- `optics/models.py` — `OpticalModel` ABC → `FiberArrayToPIC`, `MetasurfaceRegistration`,
-  and `ToyMisregistration` (two-channel teaching model `C=[[1−d,d],[d,1−d]]`, `g=1+0.5d`, kept separate).
+- `optics/models.py`, `optics/metasurface.py` — `OpticalModel` ABC → `FiberArrayToPIC`, `MetasurfaceRegistration`.
+- `compute/toy.py` — `ToyMisregistration` (two-channel teaching model `C=[[1−d,d],[d,1−d]]`, `g=1+0.5d`, kept separate).
 - `compute/processor.py` — `OpticalProcessor`: `y = W_eff·x`, reflectance window, 4-bit quantisation.
 - `station/` — `Hexapod` (min step, repeatability, limits), `PowerMeter` (noise, drift, source-reference
   normalisation), `AlignmentStation.measure(q)` — the only thing optimizers see; logs time per action.
@@ -87,35 +87,11 @@ Mermaid class diagram and a "read in this order" list.
 - **Lab mode (dashboard):** pick scenario, optimizer, noise level and starting error; synchronised 3D
   view, merit heat map with the search path, convergence plot (vs measurements and vs station time),
   per-channel bars, `W_eff` heat map, verification verdict.
-- **Data:** precomputed preset traces replay instantly (~60 small files). A "Run live" button loads
-  Pyodide in a module worker and runs the project's own wheel, unlocking free sliders; it stays hidden
-  unless its smoke test passes.
+- **Data:** precomputed preset traces replay instantly (50 small files). A "Run live" button loads
+  Pyodide in a module worker and runs the project's own wheel; its free inputs unlock only after a
+  live run reproduces the saved run on screen to within 1e-9.
 
-## Build order (each milestone ends runnable, verified, committed and pushed; never start the next one red)
-
-| # | Milestone | Proof |
-|---|---|---|
-| M0 | Skeleton, CI, private repo, Vite scaffold, design saved to `docs/design.md` | CI green, site builds |
-| M1 | Pose, coupling, fiber-array scenario, toy OPU, tolerance table | Closed-form tests pass |
-| M2 | Station, five optimizers, staged pipeline, trace export | Seeded convergence (≥18/20 seeds) |
-| M3 | Bonding + compensator, registration kernel, verification, `AlignmentSession`, CLI, GIFs, README | CLI prints PASS; injected misregistration prints FAIL |
-| M4 | Lab dashboard in 2D replay with optimizer switching; Pages workflow | Readouts match trace summary |
-| M5 | 3D scene driven by the trace | Non-blank render check |
-| M6 | Four story chapters | Each reaches its end state |
-| M7 | Pyodide "Run live" (60-minute timebox) | Live trace equals golden within 1e-9 |
-| M8 | Stretch: rotation/defocus in the registration kernel, SPC chart, optimizer side-by-side, raster scan, model-fit peak jump, Hadamard probing, glyph classifier | — |
-
-M0–M6 are the deliverable. M7–M8 are cut first if the night runs short; the morning report says exactly
-which milestones landed.
-
-## Repo and GitHub
-
-- `git init` inside the subfolder only; assert `git rev-parse --show-toplevel` is that subfolder
-  before the first commit. No attribution lines in commits.
-- `gh repo create opu-active-alignment-sim --private --source <abs path> --push`.
-- Pages workflow is gated on the repo being public, so CI stays green while private. Going public and enabling Pages is a manual step.
-
-## Verification
+## Checks
 
 - **Python:** `uv run ruff check`, `uv run mypy`, `uv run pytest`. Tests cover closed-form coupling,
   hypothesis properties (η ≤ 1, monotonic in |offset|), the false-optimum fraction, seeded optimizer
@@ -123,8 +99,8 @@ which milestones landed.
   misregistration, and the worked regression (`W=[[1,2],[3,4]]`, `x=[5,6]` → `[17,39]`; `d=0.10` → `[20.16, 38.64]`).
 - **End to end:** `uv run opu-align run --scenario fiber-array --optimizer hill-climb` prints the
   traveler and PASS.
-- **Web:** `npm run build`, trace validation with `node --test`, then open the built site in the in-app
-  browser under a nested base path using deterministic URLs (`?mode=lab&trace=<id>&step=<n>`); a
-  `window.__opu` hook exposes ready state, errors and a WebGL non-blank check; compare `data-value`
-  readouts to the trace summary; switch optimizers and confirm the path changes; no console errors or 404s.
-- **README images:** headless Chrome screenshots of the built site, plus matplotlib GIFs (Pillow writer; ffmpeg is not installed).
+- **Web:** `npm run build` and `node --test` (trace validation, TypeScript physics against the Python
+  values, the live-run parity check). The page exposes a `window.__opu` hook (ready state, errors,
+  a WebGL non-blank check) and `data-value` readouts so a browser test can compare what is on
+  screen with the trace summary.
+- **Pages:** the deploy workflow only runs when the repository is public.
