@@ -73,5 +73,23 @@ classDiagram
 
 `StepEvent.to_dict()` is the only serialiser. `opu-align export` writes one JSON trace per preset
 run (`{header, events, summary}`) plus merit landscapes and an index. The web app replays those
-files; its "Run live" mode runs this same package in the browser through Pyodide and streams the
-same event dictionaries. Units are always in the names: `_um`, `_mrad`, `_s`.
+files; its "Run live" mode runs this same package in the browser through Pyodide
+(`opu_align.live.run_json`) and gets back the same trace format. Units are always in the names:
+`_um`, `_mrad`, `_s`.
+
+## The web app (`web/src`)
+
+| File or folder | What it holds |
+|---|---|
+| `main.ts` | The three tabs (Story, Lab, Quiz), URL routing, the `window.__opu` test hook |
+| `trace.ts`, `data.ts` | The trace format and its validator; loading exported files |
+| `lab.ts`, `player.ts`, `captions.ts` | The dashboard, playback, and the plain-language caption for each step |
+| `charts/` | Canvas charts: merit heat map with path, convergence, channel bars, weight matrices |
+| `scene/` | The three.js station: parts, the two rigs, the true-scale microscope inset |
+| `story/` | The four chapters; `kit.ts` is the small SVG and animation toolkit they share |
+| `quiz.ts`, `quiz-data.ts` | The self-quiz and its question bank |
+| `physics/coupling.ts` | The coupling formulas again, for sliders; tested against the Python values |
+| `live/` | "Run live": a web worker that loads Pyodide and the wheel, and the parity check that gates it |
+
+The live mode is gated: before any free input is offered, the page reruns the saved run that is
+on screen and compares every number. If they differ by more than 1e-9 the feature stays off.

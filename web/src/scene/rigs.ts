@@ -190,7 +190,7 @@ export class FiberArrayRig extends Rig {
       { text: "fibre array (being aligned)", at: new THREE.Vector3(-6, 1.7, 8), parent: this.part },
       { text: "hexapod: moves the part in 6 axes", at: new THREE.Vector3(17, -2.6, 10) },
       { text: "glue", at: new THREE.Vector3(-5.6, -2, 8.4) },
-      { text: "UV lamps", at: new THREE.Vector3(-12.5, 8.6, 10.5) },
+      { text: "UV lamps", at: new THREE.Vector3(-12.5, 10.8, 10.5) },
     );
   }
 

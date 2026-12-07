@@ -222,3 +222,13 @@ table.metrics td.bad { color: var(--red); text-align: right; font-weight: 600; }
 .viewport .overlay { right: 10px; }
 .viewport .loading { position: absolute; inset: 0; display: grid; place-items: center; }
 @media (max-width: 640px) { .viewport .inset { width: 170px; height: 124px; } .scene-label { font-size: 0.65rem; } }
+
+/* ---- narrow screens: nothing may be wider than the page ---- */
+.field { min-width: 0; max-width: 100%; }
+select { max-width: 100%; }
+.segmented { max-width: 100%; flex-shrink: 0; }
+@media (max-width: 640px) {
+  .segmented { flex-wrap: wrap; }
+  .segmented button { flex: 1 1 auto; border-bottom: 1px solid var(--border); margin-bottom: -1px; }
+  .stage { min-height: 0; padding: 10px; }
+}
