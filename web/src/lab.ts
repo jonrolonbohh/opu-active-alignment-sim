@@ -5,7 +5,7 @@ import { ChannelBars } from "./charts/bars.ts";
 import { OPTIMIZER_COLORS, PHASE_COLORS } from "./charts/base.ts";
 import { ConvergenceChart } from "./charts/convergence.ts";
 import type { Series } from "./charts/convergence.ts";
-import { Heatmap } from "./charts/heatmap.ts";
+import { Heatmap, tracePath } from "./charts/heatmap.ts";
 import type { PathPoint } from "./charts/heatmap.ts";
 import { MatrixView } from "./charts/matrix.ts";
 import { loadLandscapes, loadTrace, traceId } from "./data.ts";
@@ -15,7 +15,6 @@ import { TracePlayer } from "./player.ts";
 import { Scene3D } from "./scene/scene3d.ts";
 import type { Landscape, StepEvent, Trace } from "./trace.ts";
 
-const AXES = ["x_um", "y_um", "z_um", "rx_mrad", "ry_mrad", "rz_mrad"];
 const OPTIMIZER_NAMES: Record<string, string> = {
   "hill-climb": "Hill climb",
   "gradient-ascent": "Gradient ascent",
@@ -312,7 +311,7 @@ export class Lab {
     this.trace = trace;
     this.landscapes = landscapes;
     this.paths.clear();
-    for (const land of landscapes) this.paths.set(land.view, this.pathFor(trace, land));
+    for (const land of landscapes) this.paths.set(land.view, tracePath(trace, land));
     this.shownView = "";
     this.scrubber.max = String(trace.events.length - 1);
     this.scene.setScenario(s.scenario, trace);
@@ -322,25 +321,6 @@ export class Lab {
     this.player.load(trace, step);
     this.syncTransport();
     if (autoplay && !matchMedia("(prefers-reduced-motion: reduce)").matches) this.player.play();
-  }
-
-  private pathFor(trace: Trace, land: Landscape): PathPoint[] {
-    const ia = AXES.indexOf(land.axes[0]);
-    const ib = AXES.indexOf(land.axes[1]);
-    const placement = trace.header.truth.placement_error;
-    return trace.events.map((event) => {
-      const q = event.truth?.q_true ?? event.q;
-      const simplex = event.aux?.simplex as number[][] | undefined;
-      return {
-        x: q[ia],
-        y: q[ib],
-        phase: event.phase,
-        kind: event.kind,
-        merit: event.merit,
-        // simplex corners are stage commands: add the placement error to get true pose
-        simplex: simplex?.map((p) => [p[ia] + placement[ia], p[ib] + placement[ib]] as [number, number]),
-      };
-    });
   }
 
   private seriesOf(trace: Trace): Series {

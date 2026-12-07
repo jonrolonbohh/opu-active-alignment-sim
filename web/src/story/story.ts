@@ -1,12 +1,194 @@
+// Story mode: four short chapters, each a sequence of "beats" (one idea, one picture).
+
 import type { DataIndex } from "../data.ts";
-import { h } from "../dom.ts";
+import { clear, h } from "../dom.ts";
+import { chapter1 } from "./chapter1.ts";
+import { chapter2 } from "./chapter2.ts";
+import { chapter3 } from "./chapter3.ts";
+import { chapter4 } from "./chapter4.ts";
+import { Animator, button, rich, tex } from "./kit.ts";
+
+export type Mode = "story" | "lab" | "quiz";
+
+export interface BeatContext {
+  index: DataIndex;
+  /** Where the picture goes. */
+  stage: HTMLElement;
+  /** Where sliders and buttons go, just under the picture. */
+  controls: HTMLElement;
+  /** Animations started here stop automatically when the reader moves on. */
+  animator: Animator;
+  /** Register something to undo when the reader moves on. */
+  onLeave(cleanup: () => void): void;
+  go(mode: Mode, query?: Record<string, string>): void;
+}
+
+export interface Beat {
+  title: string;
+  /** Paragraphs; **bold** and $maths$ are allowed. */
+  text: string[];
+  formula?: string;
+  takeaway?: string;
+  show(context: BeatContext): void | Promise<void>;
+}
+
+export interface Chapter {
+  title: string;
+  subtitle: string;
+  beats: Beat[];
+}
+
+export const CHAPTERS: Chapter[] = [chapter1, chapter2, chapter3, chapter4];
 
 export class Story {
-  constructor(root: HTMLElement, _index: DataIndex, _params: URLSearchParams, _go: (mode: "story" | "lab" | "quiz") => void) {
-    root.append(h("div", { class: "loading" }, "Story chapters are being written."));
+  private chapter = 0;
+  private beat = 0;
+  private animator = new Animator();
+  private cleanups: (() => void)[] = [];
+  private nav = h("nav", { class: "story-nav", "aria-label": "Chapters" });
+  private body = h("div");
+  private index: DataIndex;
+  private goTo: (mode: Mode) => void;
+  private onKey = (event: KeyboardEvent): void => {
+    const target = event.target as HTMLElement | null;
+    if (target && ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName)) return;
+    if (event.key === "ArrowRight") this.step(1);
+    if (event.key === "ArrowLeft") this.step(-1);
+  };
+
+  constructor(root: HTMLElement, index: DataIndex, params: URLSearchParams, go: (mode: Mode) => void) {
+    this.index = index;
+    this.goTo = go;
+    const chapter = Number(params.get("chapter") ?? "1") - 1;
+    const beat = Number(params.get("beat") ?? "1") - 1;
+    this.chapter = Number.isInteger(chapter) && CHAPTERS[chapter] ? chapter : 0;
+    this.beat = Number.isInteger(beat) && CHAPTERS[this.chapter].beats[beat] ? beat : 0;
+    root.append(h("div", { class: "story" }, this.nav, this.body));
+    document.addEventListener("keydown", this.onKey);
+    this.render();
   }
+
   snapshot(): Record<string, unknown> {
-    return {};
+    const beats = CHAPTERS[this.chapter].beats.length;
+    return {
+      chapter: this.chapter + 1,
+      beat: this.beat + 1,
+      beats,
+      chapters: CHAPTERS.length,
+      atEnd: this.chapter === CHAPTERS.length - 1 && this.beat === beats - 1,
+    };
   }
-  dispose(): void {}
+
+  dispose(): void {
+    document.removeEventListener("keydown", this.onKey);
+    this.leaveBeat();
+  }
+
+  private leaveBeat(): void {
+    this.animator.stop();
+    for (const cleanup of this.cleanups) cleanup();
+    this.cleanups = [];
+  }
+
+  private step(delta: number): void {
+    const beats = CHAPTERS[this.chapter].beats.length;
+    let chapter = this.chapter;
+    let beat = this.beat + delta;
+    if (beat >= beats) {
+      if (chapter === CHAPTERS.length - 1) return;
+      chapter += 1;
+      beat = 0;
+    } else if (beat < 0) {
+      if (chapter === 0) return;
+      chapter -= 1;
+      beat = CHAPTERS[chapter].beats.length - 1;
+    }
+    this.show(chapter, beat);
+  }
+
+  private show(chapter: number, beat: number): void {
+    this.chapter = chapter;
+    this.beat = beat;
+    const url = new URL(location.href);
+    url.search = "";
+    url.searchParams.set("mode", "story");
+    url.searchParams.set("chapter", String(chapter + 1));
+    url.searchParams.set("beat", String(beat + 1));
+    history.replaceState(null, "", url);
+    this.render();
+    window.scrollTo({ top: 0 });
+  }
+
+  private render(): void {
+    this.leaveBeat();
+    this.animator = new Animator();
+    const chapter = CHAPTERS[this.chapter];
+    const beat = chapter.beats[this.beat];
+
+    clear(this.nav);
+    CHAPTERS.forEach((item, number) => {
+      const entry = h(
+        "button",
+        { "aria-current": String(number === this.chapter), "data-testid": `chapter-${number + 1}` },
+        `${number + 1}. ${item.title}`,
+        h("small", {}, item.subtitle),
+      );
+      entry.addEventListener("click", () => this.show(number, 0));
+      this.nav.append(entry);
+    });
+
+    const stage = h("div", { class: "stage", "data-testid": "stage" });
+    const controls = h("div", { class: "beat-controls" });
+    const textBox = h("div", { class: "beat-text" }, h("h2", { "data-testid": "beat-title" }, beat.title));
+    for (const paragraph of beat.text) textBox.append(h("p", {}, ...rich(paragraph)));
+    if (beat.formula) textBox.append(h("div", { class: "formula" }, tex(beat.formula, true)));
+    if (beat.takeaway) textBox.append(h("p", { class: "takeaway" }, ...rich(beat.takeaway)));
+
+    const dots = h("div", { class: "dots", "aria-hidden": "true" });
+    chapter.beats.forEach((_, number) => dots.append(h("i", { "data-on": String(number === this.beat) })));
+    const first = this.chapter === 0 && this.beat === 0;
+    const lastBeat = this.beat === chapter.beats.length - 1;
+    const lastChapter = this.chapter === CHAPTERS.length - 1;
+    const back = button("← Back", () => this.step(-1));
+    back.disabled = first;
+    const navRow = h("div", { class: "beat-nav" }, back, dots);
+    if (lastBeat && lastChapter) {
+      navRow.append(
+        button("Take the quiz →", () => this.goTo("quiz"), true),
+        button("Open the Lab", () => this.goTo("lab")),
+      );
+    } else {
+      const next = button(lastBeat ? `Next chapter: ${CHAPTERS[this.chapter + 1].title} →` : "Next →", () => this.step(1), true);
+      next.dataset.testid = "next";
+      navRow.append(next);
+    }
+    navRow.append(
+      h("span", { class: "hint" }, `Chapter ${this.chapter + 1} of ${CHAPTERS.length} · step ${this.beat + 1} of ${chapter.beats.length} · ← → keys work too`),
+    );
+
+    clear(this.body);
+    this.body.append(stage, controls, textBox, navRow);
+    const context: BeatContext = {
+      index: this.index,
+      stage,
+      controls,
+      animator: this.animator,
+      onLeave: (cleanup) => this.cleanups.push(cleanup),
+      go: (mode, query) => {
+        if (query) {
+          const url = new URL(location.href);
+          url.search = "";
+          url.searchParams.set("mode", mode);
+          for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value);
+          location.assign(url);
+        } else {
+          this.goTo(mode);
+        }
+      },
+    };
+    void Promise.resolve(beat.show(context)).catch((error: unknown) => {
+      stage.append(h("div", { class: "error-box" }, `This picture failed to load: ${String(error)}`));
+      throw error;
+    });
+  }
 }

@@ -1,6 +1,6 @@
 // The view from above: the true merit over two axes, with the search path drawn on top.
 
-import type { Landscape } from "../trace.ts";
+import type { Landscape, Trace } from "../trace.ts";
 import { CanvasChart, PHASE_COLORS, rampColor, theme, tickLabel, ticks } from "./base.ts";
 
 export interface PathPoint {
@@ -15,10 +15,34 @@ export interface PathPoint {
 const UNIT: Record<string, string> = { um: "µm", mrad: "mrad" };
 const NAME: Record<string, string> = { x: "x", y: "y", z: "z", rx: "pitch", ry: "yaw", rz: "roll" };
 
+const AXES = ["x_um", "y_um", "z_um", "rx_mrad", "ry_mrad", "rz_mrad"];
+
+/** The true path of the part across a landscape's two axes, one point per trace event. */
+export function tracePath(trace: Trace, land: Landscape): PathPoint[] {
+  const ia = AXES.indexOf(land.axes[0]);
+  const ib = AXES.indexOf(land.axes[1]);
+  const placement = trace.header.truth.placement_error;
+  return trace.events.map((event) => {
+    const q = event.truth?.q_true ?? event.q;
+    const simplex = event.aux?.simplex as number[][] | undefined;
+    return {
+      x: q[ia],
+      y: q[ib],
+      phase: event.phase,
+      kind: event.kind,
+      merit: event.merit,
+      // simplex corners are stage commands: add the placement error to get true pose
+      simplex: simplex?.map((p) => [p[ia] + placement[ia], p[ib] + placement[ib]] as [number, number]),
+    };
+  });
+}
+
 export function axisTitle(axis: string): string {
   const [name, unit] = axis.split("_");
   return `${NAME[name] ?? name} error [${UNIT[unit] ?? unit}]`;
 }
+
+const PAD = { left: 46, right: 10, top: 8, bottom: 34 };
 
 export class Heatmap extends CanvasChart {
   private landscape: Landscape | null = null;
@@ -68,11 +92,26 @@ export class Heatmap extends CanvasChart {
     this.redraw();
   }
 
+  /** Map a mouse position to landscape coordinates and the merit there (null if outside). */
+  probeAt(clientX: number, clientY: number): { x: number; y: number; merit: number } | null {
+    const land = this.landscape;
+    if (!land) return null;
+    const box = this.canvas.getBoundingClientRect();
+    const plotW = box.width - PAD.left - PAD.right;
+    const plotH = box.height - PAD.top - PAD.bottom;
+    const fx = (clientX - box.left - PAD.left) / plotW;
+    const fy = 1 - (clientY - box.top - PAD.top) / plotH;
+    if (fx < 0 || fx > 1 || fy < 0 || fy > 1) return null;
+    const column = Math.round(fx * (land.x.length - 1));
+    const row = Math.round(fy * (land.y.length - 1));
+    return { x: land.x[column], y: land.y[row], merit: land.z[row][column] };
+  }
+
   protected draw(ctx: CanvasRenderingContext2D, width: number, height: number): void {
     const land = this.landscape;
     if (!land || !this.image) return;
     const colors = theme();
-    const pad = { left: 46, right: 10, top: 8, bottom: 34 };
+    const pad = PAD;
     const plotW = width - pad.left - pad.right;
     const plotH = height - pad.top - pad.bottom;
     const [x0, x1] = [land.x[0], land.x[land.x.length - 1]];
