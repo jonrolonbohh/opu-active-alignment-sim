@@ -280,11 +280,30 @@ const ICONS = {
   replay: { paths: ["M3 12a9 9 0 1 0 3-6.7L3 8", "M3 3v5h5"], fill: false },
 } as const;
 
-export function iconBtn(icon: "play" | "pause" | "restart" | "replay", label: string, onClick: () => void): HTMLButtonElement {
-  const element = h("button", { type: "button", class: "icon-btn", "aria-label": label, title: label });
-  element.append(svg([...ICONS[icon].paths], { width: "18", height: "18" }, ICONS[icon].fill));
+type IconName = "play" | "pause" | "restart" | "replay";
+
+/** Swap an icon button's picture and name (the Play button turns into Pause and back). */
+export function setIcon(element: HTMLButtonElement, icon: IconName, label: string): void {
+  element.setAttribute("aria-label", label);
+  element.title = label;
+  element.dataset.icon = icon;
+  element.replaceChildren(svg([...ICONS[icon].paths], { width: "18", height: "18" }, ICONS[icon].fill));
+}
+
+export function iconBtn(icon: IconName, label: string, onClick: () => void): HTMLButtonElement {
+  const element = h("button", { type: "button", class: "icon-btn" });
+  setIcon(element, icon, label);
   element.addEventListener("click", onClick);
   return element;
+}
+
+/** A tick (green) or cross (red) for a check that passed or failed. */
+export function statusIcon(ok: boolean): SVGSVGElement {
+  const icon = ok ? svg(["M20 6 9 17l-5-5"], { width: "16", height: "16" }) : svg(["M18 6 6 18", "m6 6 12 12"], { width: "16", height: "16" });
+  icon.setAttribute("role", "img");
+  icon.setAttribute("aria-label", ok ? "ok" : "fail");
+  icon.removeAttribute("aria-hidden");
+  return icon;
 }
 
 /** A small tinted label: "orange" for input, "blue" for weights, and so on. */

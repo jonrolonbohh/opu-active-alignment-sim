@@ -37,7 +37,8 @@ export class LivePanel {
     this.host = host;
     this.message = h("span", { class: "live-message", "data-testid": "live-status", "aria-live": "polite" });
     this.body = h("div", { class: "live-body" });
-    this.element = h("div", { class: "live-panel" }, this.body, this.message);
+    // The explanation comes first, then the buttons it talks about.
+    this.element = h("div", { class: "live-panel" }, this.message, this.body);
     this.renderIdle();
   }
 

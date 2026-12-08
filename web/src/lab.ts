@@ -16,7 +16,8 @@ import { TracePlayer } from "./player.ts";
 import { uncompensatedTwin } from "./twin.ts";
 import { Scene3D } from "./scene/scene3d.ts";
 import { LatestOnly } from "./latest.ts";
-import { btn, optionList, picker, segmented, toggleSwitch } from "./ui/controls.ts";
+import { iconBtn, optionList, picker, segmented, setIcon, statusIcon, toggleSwitch } from "./ui/controls.ts";
+import { Timeline } from "./ui/timeline.ts";
 import type { Choice } from "./ui/controls.ts";
 import type { Ticket } from "./latest.ts";
 import type { Landscape, StepEvent, Trace } from "./trace.ts";
@@ -60,7 +61,10 @@ export class Lab {
   private matrices!: MatrixView;
   private scene!: Scene3D;
   private el!: Record<string, HTMLElement>;
-  private scrubber!: HTMLInputElement;
+  private timeline!: Timeline;
+  /** True while the last step is on screen, so the checks only "arrive" when the run gets there. */
+  private verdictShown = false;
+  private stopWatchingWidth: (() => void) | null = null;
   private controls!: HTMLElement;
   private live!: LivePanel;
   private errorBox = h("div", { class: "lab-error", role: "alert", "data-testid": "lab-error", hidden: true });
@@ -111,6 +115,7 @@ export class Lab {
     this.player.pause();
     this.scene.dispose();
     this.live.dispose();
+    this.stopWatchingWidth?.();
   }
 
   // ---- layout ---------------------------------------------------------------------
@@ -126,23 +131,23 @@ export class Lab {
     this.el = {
       caption: h("div", { class: "caption", "data-testid": "caption" }),
       counter: h("span", { class: "counter", "data-testid": "step" }),
-      play: btn("Play", () => this.player.toggle(), "primary"),
+      play: iconBtn("play", "Play", () => this.player.toggle()),
       verdict: h("div", { class: "verdict", "data-testid": "verdict", "data-value": "pending" }, "…"),
-      metrics: h("div"),
+      metrics: h("div", { class: "metrics-box" }),
       merit: h("span", { "data-testid": "merit" }),
-      time: h("span", { "data-testid": "time" }),
-      pose: h("div", { class: "hint", "data-testid": "pose" }),
+      time: h("span", { class: "time", "data-testid": "time" }),
+      pose: h("div", { class: "pose", "data-testid": "pose" }),
       mapTitle: h("h3", {}, "Merit landscape"),
       runStats: h("div", { class: "hint", "data-testid": "run-stats" }),
       mapLegend: h("div", { class: "legend" }),
     };
-    this.scrubber = h("input", { type: "range", min: 0, max: 0, value: 0, step: 1, "aria-label": "Step" });
-    this.scrubber.addEventListener("input", () => {
+    this.timeline = new Timeline((step) => {
       this.player.pause();
-      this.player.seek(Number(this.scrubber.value));
+      this.player.seek(step);
     });
     this.el.play.dataset.testid = "play";
-    const restart = btn("Restart", () => {
+    this.el.play.classList.add("play-btn");
+    const restart = iconBtn("restart", "Restart", () => {
       this.player.seek(0);
       this.player.play();
     });
@@ -186,50 +191,80 @@ export class Lab {
       settings: () => ({ ...this.state }),
       show: (trace) => void this.present(trace, 0, true),
     });
+
     this.root.append(
-      this.controls,
-      this.errorBox,
-      this.live.element,
       h(
         "div",
-        { class: "lab-grid" },
-        h("div", { class: "card" }, h("h3", {}, "Station view"), sceneBox),
+        { class: "lab" },
+        this.buildSetup(),
         h(
           "div",
-          { class: "card" },
-          h("div", { class: "card-head" }, this.el.mapTitle, viewToggle),
-          mapBox,
-          this.el.mapLegend,
+          { class: "lab-main" },
+          h(
+            "div",
+            { class: "lab-top" },
+            h(
+              "section",
+              { class: "card station" },
+              h("h3", {}, "Station view"),
+              sceneBox,
+              h("div", { class: "pose-row" }, h("span", { class: "pose-label" }, "True error"), this.el.pose),
+            ),
+            h(
+              "section",
+              { class: "card map" },
+              h("div", { class: "card-head" }, this.el.mapTitle, viewToggle),
+              mapBox,
+              this.el.mapLegend,
+            ),
+          ),
+          h(
+            "section",
+            { class: "card playback", "aria-label": "Playback" },
+            h(
+              "div",
+              { class: "transport" },
+              this.el.play,
+              restart,
+              this.timeline.element,
+              speed,
+              h("div", { class: "readouts-col" }, this.el.counter, this.el.time),
+            ),
+            this.el.caption,
+          ),
+          h(
+            "div",
+            { class: "lab-results" },
+            h(
+              "section",
+              { class: "card" },
+              h("div", { class: "card-head" }, h("h3", {}, "Merit over the run"), xToggle),
+              convergenceBox,
+              compare.row,
+            ),
+            h(
+              "section",
+              { class: "card" },
+              h("h3", {}, "Power per channel"),
+              h("div", { class: "tile" }, h("span", { class: "tile-label" }, "Merit"), this.el.merit),
+              barsBox,
+            ),
+            h(
+              "section",
+              { class: "card" },
+              h("h3", {}, "Weights: programmed vs experienced"),
+              matrixBox,
+              h("div", { class: "hint" }, "Right panel: error, stretched 10× so small leaks are visible."),
+            ),
+            h(
+              "section",
+              { class: "card" },
+              h("div", { class: "card-head" }, h("h3", {}, "Verification"), this.el.verdict),
+              this.el.metrics,
+              this.el.runStats,
+            ),
+          ),
         ),
-      ),
-      h("div", { class: "transport" }, this.el.play, restart, this.scrubber, speed, this.el.counter),
-      this.el.caption,
-      h(
-        "div",
-        { class: "lab-row" },
-        h(
-          "div",
-          { class: "card" },
-          h("div", { class: "card-head" }, h("h3", {}, "Merit over the run"), xToggle),
-          convergenceBox,
-          compare.row,
-        ),
-        h(
-          "div",
-          { class: "card" },
-          h("h3", {}, "Power per channel"),
-          barsBox,
-          h("div", { class: "hint" }, "merit ", this.el.merit, " · time ", this.el.time),
-          this.el.pose,
-        ),
-        h(
-          "div",
-          { class: "card" },
-          h("h3", {}, "Weights: programmed vs experienced"),
-          matrixBox,
-          h("div", { class: "hint" }, "Right panel: error, stretched 10× so small leaks are visible."),
-        ),
-        h("div", { class: "card" }, h("h3", {}, "Verification"), this.el.verdict, this.el.metrics, this.el.runStats),
       ),
     );
 
@@ -239,6 +274,29 @@ export class Lab {
     this.bars = new ChannelBars(barsBox, 170);
     this.matrices = new MatrixView(matrixBox, 170);
     this.buildControls();
+  }
+
+  /** The Setup card. On a narrow screen it sits above the rest and can be folded shut. */
+  private buildSetup(): HTMLElement {
+    const summary = h(
+      "summary",
+      {},
+      h("div", {}, h("h2", {}, "Setup"), h("p", {}, "Pick a saved run, then replay it.")),
+      h("span", { class: "fold", "aria-hidden": "true" }),
+    );
+    const details = h("details", { class: "setup-details", open: true }, summary, h("div", { class: "setup-body" }, this.controls, this.errorBox, this.live.element));
+    const wide = matchMedia("(min-width: 1000px)");
+    const keepOpen = () => {
+      if (wide.matches) details.open = true;
+    };
+    // Side by side there is nothing to fold away, so the heading is not a button.
+    summary.addEventListener("click", (event) => {
+      if (wide.matches) event.preventDefault();
+    });
+    wide.addEventListener("change", keepOpen);
+    this.stopWatchingWidth = () => wide.removeEventListener("change", keepOpen);
+    keepOpen();
+    return h("aside", { class: "card lab-setup", "aria-label": "Setup" }, details);
   }
 
   private buildControls(): void {
@@ -295,12 +353,13 @@ export class Lab {
       onChange: (checked) => this.change({ comp: checked }),
     });
     comp.row.title = "Bond the same unit with or without the pre-compensation offset";
+    const compBox = h("div", { class: "comp-box" }, comp.row);
     this.controls.append(
       field("Assembly", scenario),
       field("Search method", optimizer),
       field("Detector noise", noise),
       field("Starting placement", start),
-      comp.row,
+      compBox,
     );
     // "off" is greyed out for most settings: say why, in view, and offer the way there
     const twin = hasUncompensated ? null : uncompensatedTwin(this.index.traces, state.scenario);
@@ -314,7 +373,7 @@ export class Lab {
       show.addEventListener("click", () =>
         this.change({ optimizer: twin.optimizer, noise: twin.noise, start: twin.start, comp: false }),
       );
-      this.controls.append(
+      compBox.append(
         h(
           "div",
           { class: "control-note", "data-testid": "comp-hint" },
@@ -391,7 +450,7 @@ export class Lab {
     this.paths.clear();
     for (const land of landscapes) this.paths.set(land.view, tracePath(trace, land));
     this.shownView = "";
-    this.scrubber.max = String(trace.events.length - 1);
+    this.timeline.setPhases(trace.events.map((e) => e.phase));
     this.scene.setScenario(scenario, trace);
     const limits = this.index.scenarios[scenario].limits;
     this.convergence.limit = scenario === "fiber-array" ? limits.min_throughput : null;
@@ -458,23 +517,28 @@ export class Lab {
     this.convergence.setCursor(k);
     this.bars.setValues(event.channels);
     this.scene.setStep(event);
-    this.scrubber.value = String(k);
+    this.timeline.setPosition(k);
     setReadout(this.el.counter, k, `step ${k + 1} / ${trace.events.length}`);
     setReadout(this.el.merit, event.merit, formatNumber(event.merit, 3));
     setReadout(this.el.time, event.t_s, `${event.t_s.toFixed(1)} s`);
     const q = event.truth?.q_true ?? event.q;
-    this.el.pose.textContent =
-      "true error: " + q.map((v, a) => `${AXIS_LABELS[a]} ${v.toFixed(a < 3 ? 2 : 3)} ${AXIS_UNITS[a]}`).join(" · ");
+    clear(this.el.pose);
+    q.forEach((v, a) => {
+      this.el.pose.append(
+        h("span", { class: "pose-chip" }, `${AXIS_LABELS[a]} `, h("b", {}, v.toFixed(a < 3 ? 2 : 3)), ` ${AXIS_UNITS[a]}`),
+      );
+    });
 
     clear(this.el.caption);
     this.el.caption.append(
       h("span", { class: "chip", "data-phase": event.phase, "data-testid": "phase", "data-value": event.phase }, PHASE_NAMES[event.phase]),
       captionFor(event, trace.header.optimizer.name, trace.header.compensated),
     );
-    this.showVerdict(trace, k === trace.events.length - 1);
+    this.showVerdict(trace, k === trace.events.length - 1, this.player.playing);
   }
 
-  private showVerdict(trace: Trace, finished: boolean): void {
+  /** `arriving`: playback just reached the last step, so the checks appear one after another. */
+  private showVerdict(trace: Trace, finished: boolean, arriving: boolean): void {
     const summary = trace.summary;
     const verdict = summary.verdict;
     const limits = this.index.scenarios[trace.header.scenario.name].limits;
@@ -487,6 +551,8 @@ export class Lab {
       { title: "error ×10", values: finished ? error : null, max: 0.1, error: true },
     ]);
     clear(this.el.metrics);
+    const arrive = finished && arriving && !this.verdictShown;
+    this.verdictShown = finished;
     if (!finished) {
       setReadout(this.el.verdict, "pending", "…");
       this.el.metrics.append(h("div", { class: "hint" }, "The unit is judged after bonding, at the last step."));
@@ -501,19 +567,20 @@ export class Lab {
       ["answer error [LSB]", verdict.max_error_lsb, "≤", limits.max_error_lsb, "known_answer"],
     ];
     const table = h("table", { class: "metrics" });
-    for (const [name, value, sign, limit, key] of rows) {
+    if (arrive) table.dataset.arrive = "";
+    rows.forEach(([name, value, sign, limit, key], i) => {
       const ok = verdict.checks[key];
       table.append(
         h(
           "tr",
-          {},
+          { style: `--i:${i}`, "data-ok": String(ok) },
           h("td", {}, name),
           h("td", { class: "num", "data-testid": `metric-${key}`, "data-value": value }, formatNumber(value, 3)),
-          h("td", { class: "num" }, `${sign} ${limit}`),
-          h("td", { class: ok ? "ok" : "bad" }, ok ? "ok" : "FAIL"),
+          h("td", { class: "num limit" }, `${sign} ${limit}`),
+          h("td", { class: ok ? "ok" : "bad" }, statusIcon(ok)),
         ),
       );
-    }
+    });
     this.el.metrics.append(table);
     const offset = summary.prebond_offset;
     const shift = summary.dq_cure;
@@ -524,7 +591,8 @@ export class Lab {
   }
 
   private syncTransport(): void {
-    this.el.play.textContent = this.player.playing ? "Pause" : "Play";
+    if (this.player.playing) setIcon(this.el.play as HTMLButtonElement, "pause", "Pause");
+    else setIcon(this.el.play as HTMLButtonElement, "play", "Play");
   }
 }
 
