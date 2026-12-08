@@ -543,9 +543,12 @@ const merit: Beat = {
       reveal: [header, ...bars, ...total.parts],
       play: (a) => {
         demo(0, [0, 0, 0]); // start state: the block aligned, no light in the bars or the gauge yet
-        void fillTo(a, (share) => demo(0, [share, 0, 0]), 0, 1, 800);
+        // one timed run draws both fills (bars 0–0.8 s, gauge 1.7–2.3 s): two separate moves would both
+        // redraw the bars every frame, and a delayed one would hold them full from the start
+        const ms = 2300;
+        const share = (t: number, from: number, to: number) => (t >= 1 ? 1 : ease(Math.min(1, Math.max(0, (t * ms - from) / (to - from)))));
+        void a.run(ms, (t) => demo(0, [share(t, 0, 800), share(t, 1700, 2300), 0]));
         carry(a, total, [middle, top + 20], 900);
-        void fillTo(a, (share) => demo(0, [1, share, 0]), 0, 1, 600, 1700);
       },
     });
     build.step({
