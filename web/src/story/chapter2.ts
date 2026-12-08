@@ -1,10 +1,10 @@
 // Chapter 2: why offset, tilt and gap each cost light, and how that ranks the six axes.
 
 import { h } from "../dom.ts";
-import { FONTS, mix, SCENE } from "../theme.ts";
+import { mix, SCENE } from "../theme.ts";
 import { divergence, gapCoupling, lateralCoupling, lossDb, rayleighRange, SMF28, tiltCoupling } from "../physics/coupling.ts";
 import type { Beam } from "../physics/coupling.ts";
-import { button, C, curve, drawing, ease, label, lerp, line, pathData, plotFrame, readoutRow, s, sample, set, slider } from "./kit.ts";
+import { button, C, curve, drawing, ease, label, lerp, line, monoNumbers, pathData, plotFrame, readoutRow, s, sample, set, slider } from "./kit.ts";
 import { drawOn, fadeIn, fillTo, numberTag, tagWidth, travel } from "./moves.ts";
 import type { Beat, BeatContext, Chapter } from "./story.ts";
 
@@ -29,20 +29,6 @@ const slideTo = (t: number, from: number, to: number): number =>
 /** At time t (0…1): out from `from` (the reader's value) to `to`, a pause there, and back to `from`. */
 const outAndBack = (t: number, from: number, to: number): number =>
   t >= 1 ? from : lerp(from, to, ease(clamp01((t - 0.05) / 0.3)) * (1 - ease(clamp01((t - 0.7) / 0.3))));
-
-/** A number with its unit, as it appears in the pictures' labels: "125 µm", "−15", "1 dB", "0.54×". */
-const NUMBER = /([±+−-]?\d+(?:\.\d+)?(?:\s?(?:µm|mrad|dB|%|°|×))?)/;
-
-/** Put every number in the picture in the mono font; the words around a number keep theirs. */
-function monoNumbers(root: Element): void {
-  for (const text of root.querySelectorAll("text")) {
-    const content = text.textContent ?? "";
-    if (text.childElementCount > 0 || !/\d/.test(content)) continue;
-    // split() with a capturing group puts the numbers at the odd places
-    const pieces = content.split(NUMBER).map((piece, k) => (k % 2 ? s("tspan", { "font-family": FONTS.mono }, piece) : piece));
-    text.replaceChildren(...pieces.filter((piece) => piece !== ""));
-  }
-}
 
 /** Move a `numberTag` so it is centred on (x, y) and shows `text`, resizing its pill to fit. */
 function placeTag(tag: SVGGElement, x: number, y: number, text: string): void {
@@ -246,7 +232,10 @@ const offset: Beat = {
     build.step({
       paragraph: 1,
       hold: 2800,
-      play: (a) => void a.run(2600, (t) => demo(outAndBack(t, offset, w))),
+      play: (a) => {
+        demo(offset); // start state: the reader's offset
+        void a.run(2600, (t) => demo(outAndBack(t, offset, w)));
+      },
     });
     build.step({
       paragraph: 2,
@@ -357,7 +346,10 @@ const tilt: Beat = {
     });
     build.step({
       hold: 2000,
-      play: (a) => void a.run(1800, (t) => demo(slideTo(t, 0, theta), w)),
+      play: (a) => {
+        demo(0, w); // start state: no tilt yet
+        void a.run(1800, (t) => demo(slideTo(t, 0, theta), w));
+      },
     });
     build.step({
       paragraph: 1,
@@ -652,8 +644,10 @@ const manyChannels: Beat = {
   //                        rigid block of eight fibres (orange dots) drops onto them and the light fills every gauge
   // step 2 — paragraph 2 — the roll slider rolls the block to 2 mrad and back: the end fibres swing like a
   //                        seesaw and the end channels lose light; the "drawn larger than life" note appears
-  // step 3 — paragraph 3 — the shift slider slides the block exactly one channel over (127 µm) and back:
-  //                        seven gauges full in the wrong guides, the total reads 87.5 %
+  // step 3 — paragraph 3 — the shift slider slides the block exactly one channel over (127 µm): seven gauges
+  //                        full in the wrong guides; while it rests there the total of the eight gauges rises
+  //                        out of them as a tag ("total power 87.5 %") and lands above the gauge row; the
+  //                        block slides back and the tag, which stays, reads the total live (100.0 %)
   // outro — the takeaway
   show({ stage, controls, build }: BeatContext) {
     const svg = drawing(W, H, "Eight fibres over eight waveguides, with the power in each waveguide below");
@@ -676,17 +670,22 @@ const manyChannels: Beat = {
       svg.append(bar, name);
       guides.push(ring, outline, name);
     });
-    const block = s("g");
+    // the spine and the fibres are one group, so the block drops in as one piece
+    const spine = line(0, 0, 0, 0, { stroke: C.orange, opacity: 0.35, "stroke-width": 2 });
+    const block = s("g", {}, spine);
     CHANNELS.forEach(() => {
       const dot = s("circle", { r: 6, fill: C.orange, opacity: 0.9 });
       fibres.push(dot);
       block.append(dot);
     });
-    const spine = line(0, 0, 0, 0, { stroke: C.orange, opacity: 0.35, "stroke-width": 2 });
-    svg.append(spine, block);
+    svg.append(block);
     const legend = label(W / 2, 22, "orange dots: fibres (one rigid block)      blue rings: waveguides on the chip", { "font-size": 12 });
     const note = label(W / 2, 318, "up-and-down motion is drawn larger than life so the seesaw is visible", { "font-size": 11 });
     svg.append(legend, note);
+    // the total of the eight gauges (blue, like the gauges it adds up), resting between the fibres and the gauges
+    const totalAt: [number, number] = [W / 2, barTop - 19];
+    const totalTag = numberTag(totalAt[0], totalAt[1], "total power 100.0 %", C.blue);
+    svg.append(totalTag);
     monoNumbers(svg);
     stage.append(svg);
     const readouts = readoutRow();
@@ -708,6 +707,7 @@ const manyChannels: Beat = {
         set(bars[k], { y: barTop + barH - filled, height: filled });
       });
       const total = powers.reduce((a, b) => a + b, 0) / 8;
+      placeTag(totalTag, totalAt[0], totalAt[1], `total power ${percent(total)}`);
       readouts.set([
         ["total power", percent(total)],
         ["weakest channel", percent(Math.min(...powers))],
@@ -739,7 +739,7 @@ const manyChannels: Beat = {
     };
     build.step({
       hold: 2600,
-      reveal: [...guides, legend, block, spine, ...bars],
+      reveal: [...guides, legend, block, ...bars],
       play: (a) => {
         demo(shift, roll, 0); // start state: the reader's position, no light in the gauges yet
         void fadeIn(a, block, 500, { dy: -16, delay: 700 });
@@ -752,15 +752,23 @@ const manyChannels: Beat = {
       hold: 3200,
       reveal: [note],
       play: (a) => {
+        demo(shift, roll); // start state: the reader's position
         const to = roll + 2 <= 8 ? roll + 2 : roll - 2;
         void a.run(3000, (t) => demo(shift, outAndBack(t, roll, to)));
       },
     });
+    // The slide reaches the next channel at 1.05 s and rests there until 2.1 s: the total rises out of
+    // the gauges during that rest, reading 87.5 %, and keeps reading the total as the block slides back.
     build.step({
-      hold: 3200,
+      hold: 3400,
+      reveal: [totalTag],
       play: (a) => {
+        demo(shift, roll); // start state: the reader's position
         const to = shift + PITCH <= 140 ? shift + PITCH : Math.max(0, shift - PITCH);
         void a.run(3000, (t) => demo(outAndBack(t, shift, to), roll));
+        const gauges: [number, number] = [W / 2, barTop + barH / 2];
+        void travel(a, totalTag, gauges, totalAt, 700, 1100);
+        void fadeIn(a, totalTag, 700, { delay: 1100 }); // unseen until it rises (after travel, so it ends last)
       },
     });
   },

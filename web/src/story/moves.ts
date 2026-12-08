@@ -95,7 +95,8 @@ export function fadeIn(
 
 /**
  * Slide a tag from `from` to `to` (both in the picture's coordinates). The tag is drawn at
- * `to`, its resting place; it is shown starting at `from` and moving there.
+ * `to`, its resting place; it is shown starting at `from` and moving there. With `delay`, it
+ * waits at `from` that long first (pair it with a `fadeIn` of the same delay to keep it unseen).
  */
 export function travel(
   a: Animator,
@@ -103,6 +104,7 @@ export function travel(
   from: [number, number],
   to: [number, number],
   ms = 900,
+  delay = 0,
 ): Promise<void> {
   const paint = (t: number) => {
     if (t >= 1) {
@@ -117,8 +119,7 @@ export function travel(
     tag.style.transitionProperty = "opacity";
     tag.style.translate = `${(from[0] - to[0]) * (1 - p)}px ${(from[1] - to[1]) * (1 - p)}px`;
   };
-  paint(0);
-  return a.run(ms, paint);
+  return delayed(a, ms, delay, paint);
 }
 
 /**

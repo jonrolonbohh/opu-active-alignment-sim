@@ -3,7 +3,7 @@
 import katex from "katex";
 
 import { h } from "../dom.ts";
-import { THEME } from "../theme.ts";
+import { FONTS, THEME } from "../theme.ts";
 import { btn, rangeSlider } from "../ui/controls.ts";
 import { elapsedSeconds } from "./playback.ts";
 
@@ -61,6 +61,24 @@ export function arrow(x1: number, y1: number, x2: number, y2: number, color = C.
     line(x1, y1, bx, by, { stroke: color, "stroke-width": width }),
     s("polygon", { points: `${x2},${y2} ${wing(1)} ${wing(-1)}`, fill: color }),
   );
+}
+
+/** A number with its unit, as it appears in the pictures' labels: "125 µm", "−15", "1 dB", "0.54×". */
+const NUMBER = /([±+−-]?\d+(?:\.\d+)?(?:\s?(?:µm|mrad|dB|%|°|×))?)/;
+
+/**
+ * Put every number in a picture in the mono font; the words around a number keep theirs.
+ * Call it once the picture's labels are drawn. Skips number tags (already mono, and their text is
+ * rewritten as values change) and any label already split into pieces.
+ */
+export function monoNumbers(root: Element): void {
+  for (const text of root.querySelectorAll("text")) {
+    const content = text.textContent ?? "";
+    if (text.closest(".number-tag") || text.childElementCount > 0 || !/\d/.test(content)) continue;
+    // split() with a capturing group puts the numbers at the odd places
+    const pieces = content.split(NUMBER).map((piece, k) => (k % 2 ? s("tspan", { "font-family": FONTS.mono }, piece) : piece));
+    text.replaceChildren(...pieces.filter((piece) => piece !== ""));
+  }
 }
 
 /** An SVG path through sampled points of a function. */
