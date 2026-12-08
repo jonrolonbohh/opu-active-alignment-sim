@@ -121,16 +121,19 @@ export function travel(
   return a.run(ms, paint);
 }
 
-/** Ease a value from `from` to `to`, handing each value to `set` (a gauge level, a colour mix). */
+/**
+ * Ease a value from `from` to `to`, handing each value to `set` (a gauge level, a colour mix);
+ * with `delay`, it stays at `from` that long first.
+ */
 export function fillTo(
   a: Animator,
   setValue: (value: number) => void,
   from: number,
   to: number,
   ms = 700,
+  delay = 0,
 ): Promise<void> {
-  setValue(from);
-  return a.run(ms, (t) => setValue(t >= 1 ? to : lerp(from, to, ease(t))));
+  return delayed(a, ms, delay, (t) => setValue(t >= 1 ? to : lerp(from, to, ease(t))));
 }
 
 /** Count a number shown in `el` up (or down) from `from` to `to`. */
