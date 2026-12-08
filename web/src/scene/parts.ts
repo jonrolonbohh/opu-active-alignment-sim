@@ -146,6 +146,11 @@ export function exaggerate(value: number, small: number, largest: number, shown:
   return (shown * Math.asinh(value / small)) / Math.asinh(largest / small);
 }
 
+/** The reverse of `exaggerate`: the true value behind a drawn one. */
+export function unexaggerate(drawn: number, small: number, largest: number, shown: number): number {
+  return small * Math.sinh((drawn * Math.asinh(largest / small)) / shown);
+}
+
 /** Dispose of every geometry and material under an object. */
 export function disposeTree(object: THREE.Object3D): void {
   object.traverse((node) => {

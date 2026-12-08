@@ -31,6 +31,11 @@ export class Scene3D {
   private note = h("div", { class: "overlay" });
   private microscope: Microscope;
   private pending = 0;
+  /** True while the parts are still gliding to the pose of the current step. */
+  private moving = false;
+  private lastFrame = 0;
+  /** The next step is the first of a newly loaded run: show it in place, do not glide in from the last run. */
+  private fresh = true;
   private observer: ResizeObserver;
 
   constructor(container: HTMLElement) {
@@ -46,7 +51,7 @@ export class Scene3D {
       // the mouse wheel scrolls the page; drag to orbit
       this.controls.enableZoom = false;
       this.controls.maxPolarAngle = Math.PI / 2 - 0.02;
-      this.controls.addEventListener("change", () => this.requestRender());
+      this.controls.addEventListener("change", () => this.requestFrame());
     } catch {
       // no WebGL (or it is blocked): the dashboard still works without the 3D picture
       container.append(h("div", { class: "loading" }, "3D view needs WebGL, which is not available here."));
@@ -97,20 +102,26 @@ export class Scene3D {
         return node;
       });
     }
-    this.requestRender();
+    this.fresh = true;
+    this.requestFrame();
   }
 
+  /** Show a step: the parts glide to its pose over the next few frames. */
   setStep(event: StepEvent): void {
     if (!this.rig) return;
-    this.rig.setStep(event);
-    this.microscope.setPose(event.truth?.q_true ?? event.q);
-    this.requestRender();
+    const still = this.fresh || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    this.fresh = false;
+    this.rig.setStep(event, still);
+    this.microscope.setPose(this.rig.currentPose());
+    if (!this.moving) this.lastFrame = performance.now();
+    this.moving = !still;
+    this.requestFrame();
   }
 
   /** Render now and report how much of the picture is not background (for automated checks). */
   renderStats(): RenderStats {
     if (!this.renderer) return { width: 0, height: 0, drawnFraction: 0 };
-    this.renderNow();
+    this.draw();
     const gl = this.renderer.getContext();
     const width = gl.drawingBufferWidth;
     const height = gl.drawingBufferHeight;
@@ -138,15 +149,29 @@ export class Scene3D {
     this.renderer?.dispose();
   }
 
-  private requestRender(): void {
+  private requestFrame(): void {
     if (this.pending) return;
-    this.pending = requestAnimationFrame(() => {
+    this.pending = requestAnimationFrame((now) => {
       this.pending = 0;
-      this.renderNow();
+      this.frame(now);
     });
   }
 
-  private renderNow(): void {
+  /** One animation frame: move the parts on toward the current step, then draw. */
+  private frame(now: number): void {
+    const rig = this.rig;
+    if (rig && this.moving) {
+      // (a frame can be stamped slightly before setStep read the clock: that is no time, not negative time)
+      this.moving = rig.advance(Math.max(0, now - this.lastFrame) / 1000);
+      this.lastFrame = now;
+      // the inset shows the same moment at true scale (it works without WebGL too)
+      this.microscope.setPose(rig.currentPose());
+      if (this.moving) this.requestFrame();
+    }
+    this.draw();
+  }
+
+  private draw(): void {
     if (!this.renderer) return;
     this.renderer.render(this.scene, this.camera);
     this.placeLabels();
@@ -180,6 +205,6 @@ export class Scene3D {
     this.camera.fov = box.width / box.height < 1.2 ? 44 : 32;
     this.camera.updateProjectionMatrix();
     this.renderer?.setSize(box.width, box.height, false);
-    this.renderNow();
+    this.draw();
   }
 }

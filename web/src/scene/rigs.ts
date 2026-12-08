@@ -3,10 +3,12 @@
 
 import * as THREE from "three";
 
+import { SETTLE_SECONDS } from "../pacing.ts";
 import type { StepEvent, Trace } from "../trace.ts";
 import { METASURFACE_MICROSCOPE } from "./microscope-math.ts";
 import type { MicroscopeSpec } from "./microscope-math.ts";
-import { box, exaggerate, glow, Hexapod, lightCone, PALETTE, rod, solid } from "./parts.ts";
+import { Glide } from "./motion.ts";
+import { box, exaggerate, glow, Hexapod, lightCone, PALETTE, rod, solid, unexaggerate } from "./parts.ts";
 
 export interface Label {
   text: string;
@@ -39,6 +41,10 @@ export abstract class Rig {
   protected jaws: { mesh: THREE.Object3D; closed: THREE.Vector3; open: THREE.Vector3 }[] = [];
   protected lamps: THREE.Mesh[] = [];
   protected glueMaterial = solid(PALETTE.glueWet, { transparent: true, opacity: 0.75, roughness: 0.3 });
+  /** The six pose values as drawn. A trace gives one pose per step; the part glides between them. */
+  private pose = new Glide(6, SETTLE_SECONDS);
+  /** 0 = the gripper holds the part, 1 = it has let go. Slower than a search move: jaws open, then the tool lifts. */
+  private letGo = new Glide(1, 0.12);
 
   constructor() {
     this.group.add(this.part, this.tool);
@@ -62,30 +68,39 @@ export abstract class Rig {
     this.group.add(body, cone);
   }
 
-  /** Pose of the part in scene coordinates, with small errors magnified. */
-  protected poseMatrix(pose: number[]): THREE.Matrix4 {
-    const shown = pose.map((value, axis) => {
+  /** Each pose axis as it is drawn: small errors magnified, big ones compressed. */
+  private drawnPose(pose: number[]): number[] {
+    return pose.map((value, axis) => {
       const d = this.display[axis];
       return exaggerate(value, d.small, d.largest, d.shown);
     });
+  }
+
+  /** Scene transform of the part for a drawn pose. */
+  private poseMatrix(drawn: ArrayLike<number>): THREE.Matrix4 {
     // model convention: R = Rz * Ry * Rx, angles in radians after exaggeration
-    const rotation = new THREE.Euler(shown[3], shown[4], shown[5], "ZYX");
+    const rotation = new THREE.Euler(drawn[3], drawn[4], drawn[5], "ZYX");
     const model = new THREE.Matrix4().makeRotationFromEuler(rotation);
-    model.setPosition(shown[0], shown[1], shown[2]);
+    model.setPosition(drawn[0], drawn[1], drawn[2]);
     return this.toScene.clone().multiply(model).multiply(this.toScene.clone().invert());
   }
 
-  /** Show one step of the trace. */
-  setStep(event: StepEvent): void {
-    const pose = event.truth?.q_true ?? event.q;
-    const matrix = this.poseMatrix(pose);
-    matrix.decompose(this.part.position, this.part.quaternion, this.part.scale);
+  /**
+   * Show one step of the trace. Lights and glue change at once; the parts set off toward the
+   * step's pose and get there over the next frames (see `advance`), or are put there right away
+   * with `still`.
+   */
+  setStep(event: StepEvent, still = false): void {
     const released = event.phase === "release" || event.phase === "verify";
-    const lift = released ? 1.6 : 0;
-    this.tool.position.copy(this.part.position).add(new THREE.Vector3(0, lift, 0));
-    this.tool.quaternion.copy(this.part.quaternion);
-    for (const jaw of this.jaws) jaw.mesh.position.copy(released ? jaw.open : jaw.closed);
-    this.hexapod.follow(this.tool);
+    const pose = this.drawnPose(event.truth?.q_true ?? event.q);
+    if (still) {
+      this.pose.snap(pose);
+      this.letGo.snap([released ? 1 : 0]);
+    } else {
+      this.pose.aim(pose);
+      this.letGo.aim([released ? 1 : 0]);
+    }
+    this.place();
 
     const curing = event.phase === "tack" || event.phase === "cure";
     for (const lamp of this.lamps) (lamp.material as THREE.MeshBasicMaterial).opacity = curing ? 0.22 : 0;
@@ -102,6 +117,34 @@ export abstract class Rig {
     this.showLight(event);
   }
 
+  /** Move the parts on by `seconds`. Returns true while they are still on their way. */
+  advance(seconds: number): boolean {
+    const moving = this.pose.advance(seconds);
+    const lettingGo = this.letGo.advance(seconds);
+    this.place();
+    return moving || lettingGo;
+  }
+
+  /** True pose [um, mrad] of the part where it is drawn right now, for the true-scale inset. */
+  currentPose(): number[] {
+    return this.display.map((d, axis) => unexaggerate(this.pose.values[axis], d.small, d.largest, d.shown));
+  }
+
+  /** Put every moving thing where the glides say it is. */
+  protected place(): void {
+    this.poseMatrix(this.pose.values).decompose(this.part.position, this.part.quaternion, this.part.scale);
+    // letting go: the jaws open over the first half, then the tool lifts clear over the second
+    const letGo = this.letGo.values[0];
+    const open = Math.min(1, letGo * 2);
+    const rise = Math.max(0, letGo * 2 - 1);
+    const lift = 1.6 * rise * rise * (3 - 2 * rise);
+    this.tool.position.copy(this.part.position);
+    this.tool.position.y += lift;
+    this.tool.quaternion.copy(this.part.quaternion);
+    for (const jaw of this.jaws) jaw.mesh.position.lerpVectors(jaw.closed, jaw.open, open);
+    this.hexapod.follow(this.tool);
+  }
+
   protected abstract showLight(event: StepEvent): void;
 }
 
@@ -110,7 +153,7 @@ const RAD = Math.PI / 180;
 /** Scenario 1: an eight-fibre array butt-coupled to the edge of a photonic chip. */
 export class FiberArrayRig extends Rig {
   readonly camera = { position: [-23, 19, 33] as [number, number, number], target: [4.5, -1.5, 4] as [number, number, number] };
-  readonly note = "8 fibres → 8 waveguides. Motion is exaggerated; the inset is true scale.";
+  readonly note = "8 fibres → 8 waveguides. Motion is exaggerated and the search is slowed down; the inset is true scale.";
   readonly microscope: MicroscopeSpec = {
     spotRadius: 5.2,
     targetSize: 5.2,
@@ -196,8 +239,8 @@ export class FiberArrayRig extends Rig {
     );
   }
 
-  setStep(event: StepEvent): void {
-    super.setStep(event);
+  protected place(): void {
+    super.place();
     // the glue fills whatever gap is left between the shelf (y = -2.3) and the block
     const bottom = -1.6 + this.part.position.y;
     const height = Math.max(0.12, bottom + 2.3);
@@ -218,7 +261,7 @@ export class FiberArrayRig extends Rig {
 /** Scenario 2: registering the metasurface die under a grid of light spots. */
 export class MetasurfaceRig extends Rig {
   readonly camera = { position: [-21, 26, 39] as [number, number, number], target: [3.5, 4, 0] as [number, number, number] };
-  readonly note = "8 × 8 light spots must land on 8 × 8 pixels. Motion is exaggerated; the inset is true scale.";
+  readonly note = "8 × 8 light spots must land on 8 × 8 pixels. Motion is exaggerated and the search is slowed down; the inset is true scale.";
   readonly microscope: MicroscopeSpec = METASURFACE_MICROSCOPE;
   protected readonly display: AxisDisplay[] = [
     { small: 0.05, largest: 3, shown: 0.45 },

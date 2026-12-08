@@ -83,9 +83,9 @@ files; its "Run live" mode runs this same package in the browser through Pyodide
 |---|---|
 | `main.ts` | The three tabs (Story, Lab, Quiz), URL routing, the `window.__opu` test hook |
 | `trace.ts`, `data.ts` | The trace format and its validator; loading exported files |
-| `lab.ts`, `player.ts`, `captions.ts` | The dashboard, playback, and the plain-language caption for each step |
+| `lab.ts`, `player.ts`, `pacing.ts`, `captions.ts` | The dashboard, playback, how long each step is shown, and the plain-language caption for each step |
 | `charts/` | Canvas charts: merit heat map with path, convergence, channel bars, weight matrices |
-| `scene/` | The three.js station: parts, the two rigs, the true-scale microscope inset |
+| `scene/` | The three.js station: parts, the two rigs, the glide that moves them between steps (`motion.ts`), the true-scale microscope inset |
 | `story/` | The four chapters; `kit.ts` is the small SVG and animation toolkit they share |
 | `quiz.ts`, `quiz-data.ts` | The self-quiz and its question bank |
 | `physics/coupling.ts` | The coupling formulas again, for sliders; tested against the Python values |
