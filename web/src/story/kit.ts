@@ -3,6 +3,7 @@
 import katex from "katex";
 
 import { h } from "../dom.ts";
+import { elapsedSeconds } from "./playback.ts";
 
 const NS = "http://www.w3.org/2000/svg";
 type SvgAttrs = Record<string, string | number | undefined>;
@@ -176,7 +177,7 @@ export class Animator {
       const start = performance.now();
       const tick = (now: number) => {
         if (this.stopped) return;
-        const t = Math.min(1, (now - start) / ms);
+        const t = Math.min(1, Math.max(0, now - start) / ms);
         draw(t);
         if (t < 1) this.frame = requestAnimationFrame(tick);
         else resolve();
@@ -201,7 +202,7 @@ export class Animator {
     const start = performance.now();
     const tick = (now: number) => {
       if (this.stopped) return;
-      draw((now - start) / 1000);
+      draw(elapsedSeconds(now, start));
       this.frame = requestAnimationFrame(tick);
     };
     this.frame = requestAnimationFrame(tick);

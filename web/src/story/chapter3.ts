@@ -9,6 +9,7 @@ import { h } from "../dom.ts";
 import type { Phase } from "../trace.ts";
 import { arrayPowers } from "./chapter2.ts";
 import { button, C, drawing, label, line, readoutRow, s, set, slider } from "./kit.ts";
+import { Playback } from "./playback.ts";
 import type { Beat, BeatContext, Chapter } from "./story.ts";
 
 const SCENARIO = "fiber-array";
@@ -115,15 +116,13 @@ async function replay({ stage, controls, animator, go }: BeatContext, options: R
   };
 
   // play the whole segment in about 14 seconds, whatever its length
-  const rate = Math.max(6, events.length / 14);
-  let startedAt = 0;
-  let playing = true;
-  let clock = 0;
+  const playback = new Playback(events.length, Math.max(6, events.length / 14));
   const toggle = button("Pause", () => {
-    playing = !playing;
-    if (playing) startedAt = clock - (shown + 1) / rate;
-    toggle.textContent = playing ? "Pause" : "Play";
+    playback.toggle();
+    sync();
   });
+  // once the run has finished, "Play" runs it again from the start
+  const sync = () => (toggle.textContent = playback.playing ? "Pause" : "Play");
   const mapToggle = button(options.fogged ? "Show the hidden map" : "Hide the map (what the station sees)", () => {
     map.fog = !map.fog;
     mapToggle.textContent = map.fog ? "Show the hidden map" : "Hide the map (what the station sees)";
@@ -135,9 +134,8 @@ async function replay({ stage, controls, animator, go }: BeatContext, options: R
       { class: "slider-row" },
       toggle,
       button("Replay", () => {
-        startedAt = clock;
-        playing = true;
-        toggle.textContent = "Pause";
+        playback.restart();
+        sync();
       }),
       mapToggle,
       button("Open this run in the Lab", () =>
@@ -149,14 +147,8 @@ async function replay({ stage, controls, animator, go }: BeatContext, options: R
   );
   showStep(0);
   animator.loop((seconds) => {
-    clock = seconds;
-    if (!playing) return;
-    const k = Math.min(events.length - 1, Math.floor((seconds - startedAt) * rate));
-    showStep(k);
-    if (k === events.length - 1) {
-      playing = false;
-      toggle.textContent = "Play";
-    }
+    showStep(playback.tick(seconds));
+    sync();
   });
   // with reduced motion there is no animation: show the finished search instead
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) showStep(events.length - 1);
