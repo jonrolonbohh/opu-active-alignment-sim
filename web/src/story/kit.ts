@@ -128,29 +128,49 @@ export function button(text: string, onClick: () => void, primary = false): HTML
 
 export const ease = (t: number): number => t * t * (3 - 2 * t);
 export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
-const reducedMotion = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches;
+export const reducedMotion = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** Runs timed animations and can cancel them all when the page changes. */
+interface Running {
+  draw: (t: number) => void;
+  resolve: () => void;
+}
+
+interface Waiting {
+  timer: number;
+  resolve: () => void;
+}
+
+/** Runs timed animations and can cancel them all, or jump them all to their end. */
 export class Animator {
   private frame = 0;
   private timers: number[] = [];
   private stopped = false;
+  private finished = false;
+  private running = new Set<Running>();
+  private waiting: Waiting[] = [];
 
   /** Call `draw(t)` with t going 0 → 1 over `ms`; resolves when finished. */
   run(ms: number, draw: (t: number) => void): Promise<void> {
     return new Promise((resolve) => {
-      if (reducedMotion() || ms <= 0) {
+      if (this.stopped) return;
+      if (this.finished || reducedMotion() || ms <= 0) {
         draw(1);
         resolve();
         return;
       }
+      const entry: Running = { draw, resolve };
+      this.running.add(entry);
       const start = performance.now();
       const tick = (now: number) => {
-        if (this.stopped) return;
+        if (this.stopped || !this.running.has(entry)) return;
         const t = Math.min(1, Math.max(0, now - start) / ms);
         draw(t);
-        if (t < 1) this.frame = requestAnimationFrame(tick);
-        else resolve();
+        if (t < 1) {
+          this.frame = requestAnimationFrame(tick);
+        } else {
+          this.running.delete(entry);
+          resolve();
+        }
       };
       this.frame = requestAnimationFrame(tick);
     });
@@ -158,9 +178,43 @@ export class Animator {
 
   wait(ms: number): Promise<void> {
     return new Promise((resolve) => {
-      if (reducedMotion()) resolve();
-      else this.timers.push(window.setTimeout(resolve, ms));
+      if (this.stopped) return;
+      if (this.finished || reducedMotion()) {
+        resolve();
+        return;
+      }
+      const entry: Waiting = {
+        timer: window.setTimeout(() => {
+          this.waiting = this.waiting.filter((other) => other !== entry);
+          resolve();
+        }, ms),
+        resolve,
+      };
+      this.waiting.push(entry);
+      this.timers.push(entry.timer);
     });
+  }
+
+  /**
+   * Jump to the end: every run in flight draws its last frame and resolves, pending waits
+   * resolve in the order they were made, and from now on run() and wait() finish at once.
+   * Does nothing after stop().
+   */
+  finish(): void {
+    if (this.stopped) return;
+    this.finished = true;
+    const running = [...this.running];
+    this.running.clear(); // their queued frames see this and do nothing
+    for (const entry of running) {
+      entry.draw(1);
+      entry.resolve();
+    }
+    const waiting = this.waiting;
+    this.waiting = [];
+    for (const entry of waiting) {
+      clearTimeout(entry.timer);
+      entry.resolve();
+    }
   }
 
   /** Call `draw(seconds)` every frame until stopped. */

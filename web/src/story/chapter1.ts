@@ -2,8 +2,9 @@
 // and why a misplaced grid means wrong arithmetic.
 
 import { h } from "../dom.ts";
-import { mix, THEME } from "../theme.ts";
+import { FONTS, mix, THEME } from "../theme.ts";
 import { arrow, button, C, drawing, ease, label, lerp, line, readoutRow, s, set, slider } from "./kit.ts";
+import { countUp, drawOn, fadeIn, fillTo, flowDots, numberTag, travel } from "./moves.ts";
 import type { Beat, BeatContext, Chapter } from "./story.ts";
 
 const W = 760;
@@ -40,11 +41,17 @@ function gauge(x: number, y: number, height: number, title: string) {
     value,
     label(x + 13, y + height + 16, title, { "font-size": 12 }),
   );
+  const level = (fraction: number) => {
+    const filled = height * Math.min(1, Math.max(0, fraction));
+    set(fill, { y: y + height - filled, height: filled });
+  };
   return {
     group,
+    fill,
+    value,
+    level,
     set(fraction: number, text: string) {
-      const filled = height * Math.min(1, Math.max(0, fraction));
-      set(fill, { y: y + height - filled, height: filled });
+      level(fraction);
       value.textContent = text;
     },
   };
@@ -59,15 +66,32 @@ const dimmer: Beat = {
   ],
   formula: "y = w \\times x",
   takeaway: "One pixel = one multiplication, done by the light itself.",
-  show({ stage, controls }: BeatContext) {
+  // step 1 — paragraph 1 — the beam draws in from the lamp; its brightness x slides out of the lamp
+  // step 2 — paragraph 2 — the pixel lights up to its weight w; light starts flowing down the beam
+  // step 3 — paragraph 3 — the reflected beam draws and w × x travels from the pixel to the detector
+  // step 4 — paragraph 3 — the detector fills to w × x and its number counts up
+  // outro — formula terms one by one, then the takeaway
+  show({ stage, controls, build }: BeatContext) {
     const svg = drawing(W, H, "A beam of light reflecting off one pixel onto a detector");
     const incoming = beam(110, 80, 380, 262);
     const outgoing = beam(380, 262, 650, 80);
-    const pixel = s("rect", { x: 320, y: 264, width: 120, height: 26, rx: 4, stroke: C.blue, "stroke-width": 1.5 });
+    const pixelShape = { x: 320, y: 264, width: 120, height: 26, rx: 4, stroke: C.blue, "stroke-width": 1.5 };
+    // the pixel before it is set: a faint outline under the real one, hidden by it once it is shown
+    const unsetPixel = s("rect", { ...pixelShape, fill: C.panel, opacity: 0.3 });
+    const pixel = s("rect", pixelShape);
     const meter = gauge(672, 60, 150, "detector");
-    const xText = label(190, 190, "", { fill: C.orange, "font-size": 15 });
-    const wText = label(380, 310, "", { fill: C.blue, "font-size": 15 });
-    svg.append(incoming, outgoing, lamp(110, 80, "light in"), pixel, xText, wText, meter.group);
+    set(meter.value, { "font-family": FONTS.mono });
+    const mono = { "font-size": 15, "font-family": FONTS.mono };
+    const xText = label(190, 190, "", { fill: C.orange, ...mono });
+    const wText = label(380, 310, "", { fill: C.blue, ...mono });
+    const dots = flowDots(incoming, mix(THEME.orange, THEME.fg, 0.6));
+    const lampAt: [number, number] = [110, 80];
+    const xAt: [number, number] = [190, 190];
+    const pixelAt: [number, number] = [380, 236];
+    const tagAt: [number, number] = [585, 196];
+    const product = numberTag(tagAt[0], tagAt[1], "0.50 × 0.80", C.muted);
+    const productText = product.querySelector("text")!;
+    svg.append(incoming, outgoing, dots.group, lamp(110, 80, "light in"), unsetPixel, pixel, xText, wText, product, meter.group);
     stage.append(svg);
     const readouts = readoutRow();
     let x = 0.8;
@@ -75,9 +99,15 @@ const dimmer: Beat = {
     const update = () => {
       set(incoming, { opacity: 0.08 + 0.92 * x });
       set(outgoing, { opacity: 0.08 + 0.92 * x * w });
+      set(dots.group, { opacity: 0.3 + 0.7 * x });
       set(pixel, { fill: pixelColour(w) });
       xText.textContent = `x = ${x.toFixed(2)}`;
       wText.textContent = `pixel reflects w = ${w.toFixed(2)}`;
+      productText.replaceChildren(
+        s("tspan", { fill: C.blue }, w.toFixed(2)),
+        " × ",
+        s("tspan", { fill: C.orange }, x.toFixed(2)),
+      );
       meter.set(x * w, (x * w).toFixed(2));
       readouts.set([["y = w × x =", `${w.toFixed(2)} × ${x.toFixed(2)} = ${(w * x).toFixed(2)}`]]);
     };
@@ -87,6 +117,42 @@ const dimmer: Beat = {
       readouts.row,
     );
     update();
+
+    build.step({
+      hold: 2100,
+      reveal: [incoming, xText],
+      play: (a) => {
+        void drawOn(a, incoming);
+        void travel(a, xText, lampAt, xAt);
+      },
+    });
+    build.step({
+      reveal: [pixel, wText, dots.group],
+      play: (a) => {
+        void fillTo(a, (v) => set(pixel, { fill: pixelColour(v) }), 0, w);
+        void fadeIn(a, wText, 500, { dy: 8 });
+        dots.start(a);
+      },
+    });
+    // Step 3 is two engine steps on the same paragraph, so every play is a single stage and
+    // the picture is complete the moment the build-up is finished (5.2 s + 0.9 s + 1.3 s = 7.4 s).
+    build.step({
+      hold: 900,
+      reveal: [outgoing, product],
+      play: (a) => {
+        void drawOn(a, outgoing);
+        void travel(a, product, pixelAt, tagAt);
+      },
+    });
+    build.step({
+      paragraph: 2,
+      hold: 1300,
+      reveal: [meter.fill, meter.value],
+      play: (a) => {
+        void fillTo(a, meter.level, 0, w * x);
+        void countUp(a, meter.value, 0, w * x, (v) => v.toFixed(2));
+      },
+    });
   },
 };
 

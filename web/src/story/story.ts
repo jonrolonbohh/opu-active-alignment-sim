@@ -7,6 +7,7 @@ import { chapter2 } from "./chapter2.ts";
 import { chapter3 } from "./chapter3.ts";
 import { chapter4 } from "./chapter4.ts";
 import { iconBtn } from "../ui/controls.ts";
+import { BuildUp } from "./buildup.ts";
 import { Animator, button, rich, tex } from "./kit.ts";
 
 export type Mode = "story" | "lab" | "quiz";
@@ -19,6 +20,8 @@ export interface BeatContext {
   controls: HTMLElement;
   /** Animations started here stop automatically when the reader moves on. */
   animator: Animator;
+  /** The picture's build-up: declare its steps with `build.step(…)`. */
+  build: BuildUp;
   /** Register something to undo when the reader moves on. */
   onLeave(cleanup: () => void): void;
   go(mode: Mode, query?: Record<string, string>): void;
@@ -45,6 +48,7 @@ export class Story {
   private chapter = 0;
   private beat = 0;
   private animator = new Animator();
+  private build: BuildUp | null = null;
   private cleanups: (() => void)[] = [];
   private nav = h("nav", { class: "story-chapters", "aria-label": "Chapters" });
   private story = h("div", { class: "story" });
@@ -87,6 +91,8 @@ export class Story {
 
   private leaveBeat(): void {
     this.animator.stop();
+    this.build?.dispose();
+    this.build = null;
     for (const cleanup of this.cleanups) cleanup();
     this.cleanups = [];
   }
@@ -150,9 +156,12 @@ export class Story {
     const stage = h("div", { class: "stage", "data-testid": "stage" });
     const controls = h("div", { class: "beat-controls" });
     const textBox = h("div", { class: "beat-text" }, h("h2", { "data-testid": "beat-title" }, beat.title));
-    for (const paragraph of beat.text) textBox.append(h("p", {}, ...rich(paragraph)));
-    if (beat.formula) textBox.append(h("div", { class: "formula" }, tex(beat.formula, true)));
-    if (beat.takeaway) textBox.append(h("p", { class: "takeaway" }, ...rich(beat.takeaway)));
+    const paragraphs = beat.text.map((paragraph) => h("p", {}, ...rich(paragraph)));
+    textBox.append(...paragraphs);
+    const formula = beat.formula ? h("div", { class: "formula" }, tex(beat.formula, true)) : null;
+    const takeaway = beat.takeaway ? h("p", { class: "takeaway" }, ...rich(beat.takeaway)) : null;
+    if (formula) textBox.append(formula);
+    if (takeaway) textBox.append(takeaway);
 
     const dots = h("div", { class: "dots", "aria-hidden": "true" });
     chapter.beats.forEach((_, number) => dots.append(h("i", { "data-on": String(number === this.beat) })));
@@ -176,10 +185,18 @@ export class Story {
       h("span", { class: "hint" }, `Chapter ${this.chapter + 1} of ${CHAPTERS.length} · step ${this.beat + 1} of ${chapter.beats.length} · ← → keys work too`),
     );
 
-    const replay = iconBtn("replay", "Replay", () => {});
+    const replay = iconBtn("replay", "Replay", () => build.replay());
     replay.classList.add("replay");
     replay.dataset.testid = "replay";
     replay.hidden = true;
+    const build = new BuildUp({
+      textBox,
+      paragraphs,
+      outro: [formula, takeaway].filter((element) => element !== null),
+      replayButton: replay,
+      triggers: [controls, stage],
+    });
+    this.build = build;
     const split = h(
       "div",
       { class: "story-split" },
@@ -194,6 +211,7 @@ export class Story {
       stage,
       controls,
       animator: this.animator,
+      build,
       onLeave: (cleanup) => this.cleanups.push(cleanup),
       go: (mode, query) => {
         if (query) {
@@ -207,9 +225,17 @@ export class Story {
         }
       },
     };
-    void Promise.resolve(beat.show(context)).catch((error: unknown) => {
-      stage.append(h("div", { class: "error-box" }, `This picture failed to load: ${String(error)}`));
-      throw error;
-    });
+    // Only while this beat is still the one on screen: the reader may have moved on already.
+    const current = () => this.build === build;
+    void Promise.resolve(beat.show(context)).then(
+      () => {
+        if (current()) build.start();
+      },
+      (error: unknown) => {
+        if (current()) build.finish(); // never leave the words dimmed
+        stage.append(h("div", { class: "error-box" }, `This picture failed to load: ${String(error)}`));
+        throw error;
+      },
+    );
   }
 }

@@ -1,0 +1,146 @@
+// Reusable motions for the story's build-ups, so every chapter animates the same way.
+// Each one is driven by the Animator it is given, so finish(), stop() and reduced motion
+// apply; each sets its starting state at once and leaves no inline style behind when done.
+
+import { FONTS } from "../theme.ts";
+import { Animator, C, ease, lerp, reducedMotion, s, set } from "./kit.ts";
+
+type Styled = SVGElement | HTMLElement;
+
+/** Draw a line or curve along its length, as if a pen were tracing it. */
+export function drawOn(a: Animator, shape: SVGGeometryElement, ms = 900): Promise<void> {
+  const length = shape.getTotalLength();
+  const paint = (t: number) => {
+    if (t >= 1) {
+      shape.style.removeProperty("stroke-dasharray");
+      shape.style.removeProperty("stroke-dashoffset");
+    } else {
+      shape.style.strokeDasharray = `${length} ${length}`;
+      shape.style.strokeDashoffset = String(length * (1 - ease(t)));
+    }
+  };
+  paint(0);
+  return a.run(ms, paint);
+}
+
+/** Fade an element in, optionally sliding it from an offset (dx, dy) to its place. */
+export function fadeIn(a: Animator, el: Styled, ms = 500, from: { dx?: number; dy?: number } = {}): Promise<void> {
+  const dx = from.dx ?? 0;
+  const dy = from.dy ?? 0;
+  const paint = (t: number) => {
+    if (t >= 1) {
+      for (const name of ["opacity", "translate", "transition"]) el.style.removeProperty(name);
+      return;
+    }
+    const p = ease(t);
+    el.style.transition = "none"; // this move draws every frame itself
+    el.style.opacity = String(p);
+    if (dx || dy) el.style.translate = `${dx * (1 - p)}px ${dy * (1 - p)}px`;
+  };
+  paint(0);
+  return a.run(ms, paint);
+}
+
+/**
+ * Slide a tag from `from` to `to` (both in the picture's coordinates). The tag is drawn at
+ * `to`, its resting place; it is shown starting at `from` and moving there.
+ */
+export function travel(
+  a: Animator,
+  tag: SVGElement,
+  from: [number, number],
+  to: [number, number],
+  ms = 900,
+): Promise<void> {
+  const paint = (t: number) => {
+    if (t >= 1) {
+      tag.style.removeProperty("translate");
+      tag.style.removeProperty("transition-property");
+      return;
+    }
+    const p = ease(t);
+    // keep a reveal's fade, but the movement is drawn here frame by frame
+    tag.style.transitionProperty = "opacity";
+    tag.style.translate = `${(from[0] - to[0]) * (1 - p)}px ${(from[1] - to[1]) * (1 - p)}px`;
+  };
+  paint(0);
+  return a.run(ms, paint);
+}
+
+/** Ease a value from `from` to `to`, handing each value to `set` (a gauge level, a colour mix). */
+export function fillTo(
+  a: Animator,
+  setValue: (value: number) => void,
+  from: number,
+  to: number,
+  ms = 700,
+): Promise<void> {
+  setValue(from);
+  return a.run(ms, (t) => setValue(t >= 1 ? to : lerp(from, to, ease(t))));
+}
+
+/** Count a number shown in `el` up (or down) from `from` to `to`. */
+export function countUp(
+  a: Animator,
+  el: Element,
+  from: number,
+  to: number,
+  format: (value: number) => string,
+  ms = 700,
+): Promise<void> {
+  return fillTo(a, (value) => (el.textContent = format(value)), from, to, ms);
+}
+
+/** A number in a rounded pill, centred on (x, y): the thing that travels in `travel`. */
+export function numberTag(x: number, y: number, text: string, color: string): SVGGElement {
+  const size = 13;
+  const width = text.length * size * 0.62 + 20;
+  const height = 24;
+  return s(
+    "g",
+    { class: "number-tag" },
+    s("rect", {
+      x: x - width / 2,
+      y: y - height / 2,
+      width,
+      height,
+      rx: height / 2,
+      fill: C.panel,
+      stroke: color,
+      "stroke-opacity": 0.6,
+    }),
+    s(
+      "text",
+      { x, y, fill: color, "font-size": size, "font-family": FONTS.mono, "text-anchor": "middle", "dominant-baseline": "central" },
+      text,
+    ),
+  );
+}
+
+/** Dots travelling along a path, to show light flowing. Under reduced motion they stay hidden. */
+export function flowDots(
+  along: SVGGeometryElement,
+  color: string,
+  count = 3,
+): { group: SVGGElement; start(a: Animator): void } {
+  const dots = Array.from({ length: count }, () => s("circle", { r: 4, fill: color, opacity: 0 }));
+  const group = s("g", { class: "flow-dots", "aria-hidden": "true" }, ...dots);
+  const SPEED = 180; // picture units per second
+  return {
+    group,
+    start(a: Animator) {
+      if (reducedMotion()) return;
+      const length = along.getTotalLength();
+      const period = Math.max(0.5, length / SPEED);
+      a.loop((seconds) => {
+        dots.forEach((dot, k) => {
+          const phase = (seconds / period + k / count) % 1;
+          const point = along.getPointAtLength(phase * length);
+          // fade in and out at the ends so dots do not pop
+          const edge = Math.min(1, phase / 0.1, (1 - phase) / 0.1);
+          set(dot, { cx: point.x, cy: point.y, opacity: edge });
+        });
+      });
+    },
+  };
+}
