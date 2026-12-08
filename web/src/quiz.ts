@@ -1,7 +1,8 @@
 // The self-quiz: multiple-choice questions with explanations, plus prompts to answer out loud.
 
 import { clear, h } from "./dom.ts";
-import { btn, segmented } from "./ui/controls.ts";
+import { btn, statusIcon } from "./ui/controls.ts";
+import { progressRing } from "./ui/ring.ts";
 import { PROMPTS, QUESTIONS, TOPIC_SHORT, TOPICS } from "./quiz-data.ts";
 import type { Question, TopicId } from "./quiz-data.ts";
 
@@ -37,6 +38,30 @@ function writeBest(value: number): void {
   }
 }
 
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+/** A small outline icon (drawn with the text colour). */
+function icon(paths: string[], size: number): SVGSVGElement {
+  const element = document.createElementNS(SVG_NS, "svg");
+  for (const [key, value] of Object.entries({
+    viewBox: "0 0 24 24", width: String(size), height: String(size), fill: "none", stroke: "currentColor",
+    "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true", focusable: "false",
+  })) element.setAttribute(key, value);
+  for (const d of paths) {
+    const path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", d);
+    element.append(path);
+  }
+  return element;
+}
+
+const TOPIC_ROWS: [TopicId | "all", string, number][] = [
+  ["all", "All topics", QUESTIONS.length],
+  ...(Object.entries(TOPIC_SHORT) as [TopicId, string][]).map(
+    ([id, name]): [TopicId, string, number] => [id, name, QUESTIONS.filter((q) => q.topic === id).length],
+  ),
+];
+
 export class Quiz {
   private root: HTMLElement;
   private topic: TopicId | "all" = "all";
@@ -44,7 +69,11 @@ export class Quiz {
   /** question -> whether it was answered correctly */
   private answers = new Map<Question, boolean>();
   private scoreBox = h("div", { class: "score", "data-testid": "score", "aria-live": "polite" });
-  private list = h("div");
+  private ring = progressRing(92);
+  private ringNumber = h("span", { class: "ring-number" });
+  private topicRows = new Map<TopicId | "all", HTMLButtonElement>();
+  private list = h("div", { class: "quiz-list" });
+  private prompts = h("div", { class: "quiz-prompts" });
 
   constructor(root: HTMLElement, _go: (mode: Mode) => void) {
     this.root = root;
@@ -66,93 +95,142 @@ export class Quiz {
     return QUESTIONS.filter((q) => this.topic === "all" || q.topic === this.topic);
   }
 
+  /** Build the page once. A topic change or an answer then only redraws the list and the numbers, so the page does not fade in again. */
   private build(): void {
     clear(this.root);
-    const choices: [TopicId | "all", string][] = [["all", "All topics"], ...(Object.entries(TOPIC_SHORT) as [TopicId, string][])];
-    const filter = segmented<string>({
-      label: "Topic",
-      choices: choices.map(([value, text]) => ({ value, text })),
-      value: this.topic,
-      onPick: (id) => {
-        this.topic = id as TopicId | "all";
-        this.build();
-      },
-    });
+    const topics = h("div", { class: "quiz-topics", role: "group", "aria-label": "Topics" });
+    for (const [id, name, count] of TOPIC_ROWS) {
+      const row = h(
+        "button",
+        { type: "button", class: "topic-row", "aria-pressed": String(id === this.topic), "data-option": name },
+        h("span", { class: "topic-name" }, name),
+        h("span", { class: "topic-count" }, String(count)),
+      );
+      row.addEventListener("click", () => {
+        this.topic = id;
+        this.render();
+      });
+      this.topicRows.set(id, row);
+      topics.append(row);
+    }
     const restart = btn("Start again in a new order", () => {
       this.answers.clear();
       this.seed += 1;
-      this.build();
+      this.render();
       window.scrollTo({ top: 0 });
     });
-    this.list = h("div");
     this.root.append(
       h(
         "div",
         { class: "quiz" },
-        h("h1", {}, "Check yourself"),
         h(
-          "p",
-          { class: "lede" },
-          `${QUESTIONS.length} questions on the four chapters. Pick an answer to see why it is right or wrong; each one links back to the step of the story that explains it. Then try the “say it out loud” prompts at the bottom: if you can explain it plainly, you know it.`,
+          "div",
+          { class: "quiz-head" },
+          h("h1", {}, "Check yourself"),
+          h(
+            "p",
+            { class: "lede" },
+            `${QUESTIONS.length} questions on the four chapters. Pick an answer to see why it is right or wrong; each one links back to the step of the story that explains it. Then try the “say it out loud” prompts at the bottom: if you can explain it plainly, you know it.`,
+          ),
         ),
-        h("div", { class: "controls" }, filter, restart),
-        this.scoreBox,
-        this.list,
-        this.prompts(),
+        h(
+          "div",
+          { class: "quiz-layout" },
+          h(
+            "aside",
+            { class: "quiz-side", "aria-label": "Progress and topics" },
+            h("div", { class: "quiz-progress" }, h("div", { class: "ring-wrap" }, this.ring.element, this.ringNumber), this.scoreBox),
+            h("div", { class: "quiz-topics-field" }, h("span", { class: "quiz-side-label" }, "Topics"), topics),
+            restart,
+          ),
+          h("div", { class: "quiz-main" }, this.list, this.prompts),
+        ),
       ),
     );
-    shuffled(this.visible(), this.seed).forEach((question, number) => this.list.append(this.card(question, number)));
+    this.render();
+  }
+
+  private render(): void {
+    for (const [id, row] of this.topicRows) row.setAttribute("aria-pressed", String(id === this.topic));
+    this.list.replaceChildren(...shuffled(this.visible(), this.seed).map((question, number) => this.card(question, number)));
+    this.renderPrompts();
     this.updateScore();
   }
 
   private card(question: Question, number: number): HTMLElement {
-    const explain = h("div");
+    const explain = h("div", { class: "explain-wrap" });
     const options = h("div", { class: "options" });
     // shuffle the options too, so the right answer is not always in the same place
     const order = shuffled(question.options.map((_, k) => k), this.seed * 97 + number * 13 + 5);
-    const buttons = order.map((optionIndex) => {
-      const option = h("button", { class: "option", "data-correct": String(optionIndex === question.answer) }, question.options[optionIndex]);
+    const buttons = order.map((optionIndex, place) => {
+      const option = h(
+        "button",
+        { type: "button", class: "option", "data-correct": String(optionIndex === question.answer) },
+        h("span", { class: "badge", "aria-hidden": "true" }, "ABCD"[place]),
+        h("span", { class: "option-text" }, question.options[optionIndex]),
+      );
       option.addEventListener("click", () => {
         const right = optionIndex === question.answer;
         this.answers.set(question, right);
         for (const other of buttons) {
           other.disabled = true;
-          if (other.dataset.correct === "true") other.dataset.state = "right";
+          if (other.dataset.correct === "true") this.mark(other, "right");
         }
-        if (!right) option.dataset.state = "wrong";
+        if (!right) this.mark(option, "wrong");
         const link = h(
           "a",
           { href: `?mode=story&chapter=${question.review.chapter}&beat=${question.review.beat}` },
           `Review: chapter ${question.review.chapter}, step ${question.review.beat}`,
         );
         explain.replaceChildren(
-          h("div", { class: "explain" }, h("strong", {}, right ? "Right. " : "Not quite. "), question.explanation, " ", link),
+          h(
+            "div",
+            { class: "explain-clip" },
+            h(
+              "div",
+              { class: "explain", "data-state": right ? "right" : "wrong" },
+              h("div", { class: "verdict-label" }, right ? "Right" : "Not quite"),
+              h("p", {}, question.explanation),
+              link,
+            ),
+          ),
         );
+        void explain.offsetHeight; // settle the closed state first, so opening it animates
+        explain.dataset.open = "true";
         this.updateScore();
       });
       return option;
     });
     options.append(...buttons);
     return h(
-      "div",
+      "section",
       { class: "card question", "data-testid": "question" },
-      h("div", { class: "topic" }, `${number + 1} · ${TOPICS[question.topic]}`),
+      h("div", { class: "topic" }, h("span", {}, TOPICS[question.topic]), h("span", {}, `${number + 1} / ${this.visible().length}`)),
       h("h2", {}, question.question),
       options,
       explain,
     );
   }
 
+  /** Light an option up as the right answer (green, tick) or the wrong pick (red, cross). */
+  private mark(option: HTMLButtonElement, state: "right" | "wrong"): void {
+    option.dataset.state = state;
+    const mark = statusIcon(state === "right");
+    mark.setAttribute("aria-label", state);
+    mark.setAttribute("class", "mark");
+    option.append(mark);
+  }
+
   private updateScore(): void {
     const visible = this.visible();
     const answered = visible.filter((q) => this.answers.has(q)).length;
     const correct = visible.filter((q) => this.answers.get(q)).length;
-    const fill = h("i");
-    fill.style.width = `${(100 * answered) / Math.max(1, visible.length)}%`;
+    this.ring.set(answered, visible.length, `${answered} of ${visible.length} answered`);
+    this.ringNumber.textContent = String(correct);
     const parts: (Node | string)[] = [
-      h("strong", {}, `${correct} right`),
-      ` of ${answered} answered · ${visible.length - answered} to go`,
-      h("div", { class: "bar" }, fill),
+      h("strong", { class: "score-right" }, `${correct} right`),
+      h("div", { class: "score-line" }, `of ${answered} answered`),
+      h("div", { class: "score-line faint" }, `${visible.length - answered} to go`),
     ];
     if (answered === visible.length && visible.length > 0) {
       const share = correct / visible.length;
@@ -169,8 +247,8 @@ export class Quiz {
         .sort((a, b) => b.missed - a.missed)[0];
       parts.push(
         h(
-          "span",
-          {},
+          "div",
+          { class: "score-note" },
           share === 1
             ? "Every one right. Now try explaining them out loud, below."
             : weakest
@@ -180,35 +258,43 @@ export class Quiz {
       );
     } else if (this.topic === "all") {
       const best = readBest();
-      if (best !== null) parts.push(h("span", { class: "hint" }, `best so far: ${best} of ${QUESTIONS.length}`));
+      if (best !== null) parts.push(h("div", { class: "score-note" }, `best so far: ${best} of ${QUESTIONS.length}`));
     }
     this.scoreBox.replaceChildren(...parts);
     this.scoreBox.dataset.value = `${correct}/${answered}/${visible.length}`;
   }
 
-  private prompts(): HTMLElement {
-    const section = h(
-      "div",
-      {},
-      h("h1", { style: "margin-top: 28px" }, "Say it out loud"),
-      h(
-        "p",
-        { class: "lede" },
-        "Answer each one aloud, in plain words, in under a minute. Then reveal the points a good answer covers.",
-      ),
-    );
+  private renderPrompts(): void {
+    const cards: HTMLElement[] = [];
     for (const prompt of PROMPTS.filter((p) => this.topic === "all" || p.topic === this.topic)) {
-      const points = h("ul", { hidden: true });
-      for (const point of prompt.points) points.append(h("li", {}, point));
-      const reveal = h("button", { class: "btn" }, "Show what a good answer covers");
+      const points = h("ul", { class: "prompt-points", hidden: true });
+      for (const point of prompt.points) points.append(h("li", {}, h("i", { "aria-hidden": "true" }), point));
+      const reveal = h("button", { type: "button", class: "btn" }, "Show what a good answer covers");
       reveal.addEventListener("click", () => {
         points.hidden = !points.hidden;
         reveal.textContent = points.hidden ? "Show what a good answer covers" : "Hide";
       });
-      section.append(
-        h("div", { class: "card question" }, h("div", { class: "topic" }, TOPICS[prompt.topic]), h("h2", {}, prompt.prompt), reveal, points),
+      cards.push(
+        h(
+          "section",
+          { class: "card question prompt" },
+          h(
+            "div",
+            { class: "prompt-label" },
+            icon(["M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z", "M19 10v2a7 7 0 0 1-14 0v-2", "M12 19v3"], 18),
+            h("span", {}, "Say it out loud"),
+            h("span", { class: "prompt-topic" }, TOPICS[prompt.topic]),
+          ),
+          h("h2", {}, prompt.prompt),
+          reveal,
+          points,
+        ),
       );
     }
-    return section;
+    this.prompts.replaceChildren(
+      ...(cards.length
+        ? [h("p", { class: "prompts-intro" }, "Answer each one aloud, in plain words, in under a minute. Then reveal the points a good answer covers."), ...cards]
+        : []),
+    );
   }
 }
