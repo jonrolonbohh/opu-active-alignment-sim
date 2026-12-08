@@ -8,7 +8,7 @@ import { chapter3 } from "./chapter3.ts";
 import { chapter4 } from "./chapter4.ts";
 import { iconBtn } from "../ui/controls.ts";
 import { BuildUp } from "./buildup.ts";
-import { Animator, button, rich, tex } from "./kit.ts";
+import { Animator, button, reducedMotion, rich, tex } from "./kit.ts";
 
 export type Mode = "story" | "lab" | "quiz";
 
@@ -225,14 +225,27 @@ export class Story {
         }
       },
     };
+    // A beat that loads data first would otherwise show its finished picture for a moment and
+    // then hide it when the build-up starts: keep the picture out of sight until then. (A
+    // synchronous beat settles before the next paint, so nothing changes for it.)
+    const settled = () => stage.classList.remove("bu-pending");
+    if (!reducedMotion()) stage.classList.add("bu-pending");
     // Only while this beat is still the one on screen: the reader may have moved on already.
     const current = () => this.build === build;
-    void Promise.resolve(beat.show(context)).then(
+    let shown: void | Promise<void>;
+    try {
+      shown = beat.show(context);
+    } catch (error) {
+      shown = Promise.reject(error);
+    }
+    void Promise.resolve(shown).then(
       () => {
         if (current()) build.start();
+        settled();
       },
       (error: unknown) => {
         if (current()) build.finish(); // never leave the words dimmed
+        settled();
         stage.append(h("div", { class: "error-box" }, `This picture failed to load: ${String(error)}`));
         throw error;
       },

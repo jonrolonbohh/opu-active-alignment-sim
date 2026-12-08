@@ -7,16 +7,47 @@ import { Animator, C, ease, lerp, reducedMotion, s, set } from "./kit.ts";
 
 type Styled = SVGElement | HTMLElement;
 
-/** Draw a line or curve along its length, as if a pen were tracing it. */
+/** Marks an element a move is part-way through; the build-up resets these on Replay. */
+export const MOVING = "data-moving";
+/** Every inline style a move sets while it runs (each move removes its own when it ends). */
+const MOVE_STYLES = ["opacity", "translate", "transition", "transition-property", "stroke-dasharray", "stroke-dashoffset"];
+
+/** Put an element back as it was before any move touched it. */
+export function settle(el: Element): void {
+  const style = (el as Styled).style;
+  if (style) for (const name of MOVE_STYLES) style.removeProperty(name);
+  el.removeAttribute(MOVING);
+}
+
+const moving = (el: Element, on: boolean): void => {
+  if (on) el.setAttribute(MOVING, "");
+  else el.removeAttribute(MOVING);
+};
+
+/**
+ * Draw a line or curve along its length, as if a pen were tracing it.
+ *
+ * Supported: solid strokes, with any line cap (the dash is pushed one stroke width past the
+ * start, so a round or square cap shows no dot before the pen moves), and shapes with a
+ * `pathLength` attribute. Limit: a dashed stroke (`stroke-dasharray` set by the beat) is drawn
+ * solid while it moves and gets its dashes back when the move ends.
+ */
 export function drawOn(a: Animator, shape: SVGGeometryElement, ms = 900): Promise<void> {
-  const length = shape.getTotalLength();
+  // dash lengths are measured in pathLength units when the shape declares one
+  const declared = Number(shape.getAttribute("pathLength"));
+  const length = declared > 0 ? declared : shape.getTotalLength();
+  const scale = declared > 0 ? declared / Math.max(1e-9, shape.getTotalLength()) : 1;
+  const cap = (parseFloat(getComputedStyle(shape).strokeWidth) || 0) * scale;
   const paint = (t: number) => {
+    moving(shape, t < 1);
     if (t >= 1) {
       shape.style.removeProperty("stroke-dasharray");
       shape.style.removeProperty("stroke-dashoffset");
     } else {
-      shape.style.strokeDasharray = `${length} ${length}`;
-      shape.style.strokeDashoffset = String(length * (1 - ease(t)));
+      // one dash as long as the shape, then a gap long enough that the next dash (and its cap)
+      // never reaches the shape
+      shape.style.strokeDasharray = `${length} ${length + 2 * cap + 1}`;
+      shape.style.strokeDashoffset = String((length + cap) * (1 - ease(t)));
     }
   };
   paint(0);
@@ -30,8 +61,10 @@ export function fadeIn(a: Animator, el: Styled, ms = 500, from: { dx?: number; d
   const paint = (t: number) => {
     if (t >= 1) {
       for (const name of ["opacity", "translate", "transition"]) el.style.removeProperty(name);
+      moving(el, false);
       return;
     }
+    moving(el, true);
     const p = ease(t);
     el.style.transition = "none"; // this move draws every frame itself
     el.style.opacity = String(p);
@@ -56,8 +89,10 @@ export function travel(
     if (t >= 1) {
       tag.style.removeProperty("translate");
       tag.style.removeProperty("transition-property");
+      moving(tag, false);
       return;
     }
+    moving(tag, true);
     const p = ease(t);
     // keep a reveal's fade, but the movement is drawn here frame by frame
     tag.style.transitionProperty = "opacity";

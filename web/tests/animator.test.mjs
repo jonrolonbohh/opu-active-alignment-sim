@@ -74,3 +74,35 @@ test("stop() mid-run: no further draws", async () => {
   assert.equal(calls, before);
   assert.equal(await settled(running), false);
 });
+
+test("finish() after stop() does nothing: a run in flight is neither drawn nor resolved", async () => {
+  const a = new Animator();
+  const values = [];
+  const running = a.run(1000, (t) => values.push(t));
+  drain();
+  const before = values.length;
+  a.stop();
+  a.finish();
+  assert.equal(values.length, before);
+  assert.equal(values.includes(1), false);
+  assert.equal(await settled(running), false);
+});
+
+test("wait() after stop() never resolves, even after finish()", async () => {
+  const a = new Animator();
+  a.stop();
+  const waiting = a.wait(0);
+  a.finish();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(await settled(waiting), false);
+});
+
+test("run() after stop() never draws", async () => {
+  const a = new Animator();
+  a.stop();
+  let calls = 0;
+  const running = a.run(100, () => calls++);
+  drain();
+  assert.equal(calls, 0);
+  assert.equal(await settled(running), false);
+});

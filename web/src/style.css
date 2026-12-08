@@ -422,6 +422,7 @@ table.metrics[data-arrive] tr { animation: check-in 260ms ease-out both; animati
 .beat-text > p:not(.takeaway) { transition: opacity 400ms ease; }
 .beat-text[data-building="true"] > p:not(.takeaway) { opacity: 0.45; }
 .beat-text[data-building="true"] > p[data-lit="true"] { opacity: 1; }
+.stage.bu-pending { visibility: hidden; }
 .bu-hidden { opacity: 0; translate: 0 8px; }
 .bu-showing { transition: opacity 500ms ease, translate 500ms ease; }
 .bu-instant, .bu-instant * { transition: none !important; }

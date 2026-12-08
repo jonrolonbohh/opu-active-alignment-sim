@@ -4,12 +4,22 @@
 // reduced motion, jumps straight to the finished picture.
 
 import { Animator, reducedMotion } from "./kit.ts";
+import { MOVING, settle } from "./moves.ts";
 import { HOLD_MS, stepStarts } from "./steps.ts";
 
 export interface Step {
   /** Hidden until this step starts. */
   reveal?: Element[];
-  /** The motion of this step. Set your own starting state first and read live values. */
+  /**
+   * The motion of this step. Set your own starting state first (so Replay works) and read live
+   * values (so a replay after the sliders moved animates to the current numbers).
+   *
+   * One stage per play: start every move of the step at once and do not `await` between
+   * stages. After `finish()`, code after an `await` only runs a few microtasks later, so the
+   * picture would not be complete the moment `finish()` returns. A second stage is a second
+   * step on the same paragraph: give it `paragraph` to keep that paragraph lit and use `hold`
+   * on both steps to keep the timing (chapter 1 beat 1, steps 3 and 4, is the example).
+   */
   play?(a: Animator): void | Promise<void>;
   /** 0-based paragraph to light (default: the step's own position; null lights none). */
   paragraph?: number | null;
@@ -33,8 +43,6 @@ const SHOW_MS = 600;
 const TERM_GAP_MS = 120;
 const TAKEAWAY_GAP_MS = 500;
 const TRIGGER_EVENTS = ["input", "change", "pointerdown", "keydown"] as const;
-/** Inline styles the moves set on an element while they run. */
-const MOVE_STYLES = ["opacity", "translate", "transition", "transition-property"];
 
 export class BuildUp {
   private parts: BuildUpParts;
@@ -64,6 +72,12 @@ export class BuildUp {
   }
 
   start(): void {
+    // A fresh animator first: every callback of an earlier run checks it is still the current
+    // one, so nothing left over from that run (even a wait that finish() just resolved) can touch
+    // this one, and the finish() below never works with a stopped animator.
+    this.animator.stop();
+    this.animator = new Animator();
+    const a = this.animator;
     this.entered = this.steps.map(() => false);
     this.outroEntered = false;
     if (this.steps.length === 0 || reducedMotion()) {
@@ -72,11 +86,11 @@ export class BuildUp {
       return;
     }
     this.current = "playing";
-    this.animator = new Animator();
-    const a = this.animator;
 
-    // Everything a step reveals, and the outro, starts hidden, without a fade.
+    // Everything a step reveals, and the outro, starts hidden, without a fade; anything a move
+    // was half-way through when the last run stopped starts clean.
     this.instant(() => {
+      for (const trigger of this.parts.triggers) trigger.querySelectorAll(`[${MOVING}]`).forEach(settle);
       for (const step of this.steps) for (const element of step.reveal ?? []) this.hide(element, true);
       for (const element of this.outroParts()) this.hide(element, true);
       for (const paragraph of this.parts.paragraphs) delete paragraph.dataset.lit;
@@ -86,12 +100,20 @@ export class BuildUp {
     this.listen(true);
 
     const starts = stepStarts(this.steps.map((step) => step.hold ?? HOLD_MS));
-    this.steps.forEach((_, k) => void a.wait(starts[k]).then(() => this.enter(k, a)));
-    void a.wait(starts[this.steps.length]).then(() => this.enterOutro(a));
+    this.steps.forEach((_, k) => {
+      void a.wait(starts[k]).then(() => {
+        if (this.live(a)) this.enter(k, a);
+      });
+    });
+    void a.wait(starts[this.steps.length]).then(() => {
+      if (this.live(a)) void this.enterOutro(a);
+    });
   }
 
   /** Jump to the finished picture at once. Safe to call more than once. */
   finish(): void {
+    // After dispose() the animator is stopped and would draw nothing: use a fresh one.
+    if (!this.animator.active) this.animator = new Animator();
     const a = this.animator;
     a.finish();
     this.listen(false);
@@ -144,6 +166,11 @@ export class BuildUp {
     void result;
   }
 
+  /** True while `a` is the current run's animator; callbacks of an older run do nothing. */
+  private live(a: Animator): boolean {
+    return a === this.animator && a.active;
+  }
+
   private async enterOutro(a: Animator): Promise<void> {
     if (this.outroEntered) return;
     this.outroEntered = true;
@@ -152,6 +179,7 @@ export class BuildUp {
     let first = true;
     for (const element of this.parts.outro) {
       if (!first) await a.wait(TAKEAWAY_GAP_MS);
+      if (!this.live(a)) return;
       first = false;
       const terms = formulaTerms(element);
       if (terms.length === 0) {
@@ -160,6 +188,7 @@ export class BuildUp {
       }
       for (let n = 0; n < terms.length; n++) {
         if (n > 0) await a.wait(TERM_GAP_MS);
+        if (!this.live(a)) return;
         this.show(terms[n], a);
       }
     }
@@ -180,7 +209,7 @@ export class BuildUp {
   }
 
   private hide(element: Element, reset = false): void {
-    if (reset) for (const name of MOVE_STYLES) (element as HTMLElement).style?.removeProperty(name);
+    if (reset) settle(element);
     element.classList.remove(SHOWING);
     element.classList.add(HIDDEN);
     this.hidden.add(element);
@@ -193,7 +222,9 @@ export class BuildUp {
     element.classList.remove(HIDDEN);
     if (!a) return;
     element.classList.add(SHOWING);
-    void a.wait(SHOW_MS).then(() => element.classList.remove(SHOWING));
+    void a.wait(SHOW_MS).then(() => {
+      if (this.live(a)) element.classList.remove(SHOWING);
+    });
   }
 
   /** Make DOM changes with every transition off, so they take effect at once. */
