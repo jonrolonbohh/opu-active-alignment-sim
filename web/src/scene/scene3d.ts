@@ -164,7 +164,10 @@ export class Scene3D {
       const node = this.labelNodes[index];
       const visible = point.z < 1 && Math.abs(point.x) < 1 && Math.abs(point.y) < 1;
       node.style.display = visible ? "" : "none";
-      node.style.left = `${((point.x + 1) / 2) * box.width}px`;
+      // keep the whole label inside the view: near an edge it slides in rather than being cut off
+      const half = Math.min(node.offsetWidth / 2, box.width / 2);
+      const x = ((point.x + 1) / 2) * box.width;
+      node.style.left = `${Math.min(Math.max(x, half), box.width - half)}px`;
       node.style.top = `${((1 - point.y) / 2) * box.height}px`;
     });
   }

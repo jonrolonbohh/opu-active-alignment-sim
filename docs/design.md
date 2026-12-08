@@ -90,6 +90,36 @@ Mermaid class diagram and a "read in this order" list.
 - **Data:** precomputed preset traces replay instantly (50 small files). A "Run live" button loads
   Pyodide in a module worker and runs the project's own wheel; its free inputs unlock only after a
   live run reproduces the saved run on screen to within 1e-9.
+- **One colour source:** `web/src/theme.ts` holds every colour: the dark palette with one blue
+  accent, the colour of each run phase and each search method, the merit-map ramp and the 3D
+  scene's neutrals. At start-up it is written onto the page as CSS variables, so the stylesheet,
+  the canvas charts, the SVG pictures and three.js all read the same values. Colours keep one
+  meaning everywhere: orange is incoming light and coarse search, blue is a weight and fine
+  alignment, green is polish and pass, violet is cure, yellow is release, red is fail.
+  A test scans `web/src/` and fails on any colour or font list written by hand elsewhere.
+- **Bundled fonts:** Space Grotesk for headings, Inter for body text and controls, JetBrains Mono
+  for every reading and value; the maths stays in KaTeX. All three come from npm packages and are
+  served with the site, so nothing is fetched from Google.
+- **Controls:** `web/src/ui/controls.ts` builds every control from real focusable elements: a
+  segmented button group, a stacked option list with colour dots, a drop-down picker (opens with
+  Enter, Space or the up / down arrows, moves with them, closes with Escape and hands the keyboard
+  back to its button), an on/off switch that is a checkbox underneath, a slider with a filled
+  track, buttons, icon buttons and number boxes. Hover and press change colour only; every one
+  shows the blue focus ring when reached by keyboard, and taps are at least 40 px tall on a phone.
+  When a choice rebuilds the Lab's setup card, the keyboard stays on the same control.
+- **Lab timeline:** the step bar under the Play button is a real slider laid over a strip painted
+  one band per phase of the run, in the phase colours; the part not yet played is dimmed, and a
+  phase's name shows under its band only when it fits. Dragging it, clicking it or using the arrow
+  keys (Home / End jump to the ends) moves the whole dashboard to that step. The verification
+  checks arrive one by one when playback reaches the end, and all at once when scrubbed there.
+- **Story build-up:** each beat's picture appears in steps, in time with its words. A step shows
+  its new parts and plays its motion while the paragraph that explains it is lit and the others
+  are dimmed; after the last step the formula appears term by term, then the takeaway. Moving a
+  slider or pressing a button in the picture interrupts the build-up and jumps straight to the
+  finished picture. A Replay button in the frame's top corner plays it again (with the current
+  slider values). With reduced motion turned on, every beat shows its finished picture at once,
+  nothing moves, and Replay is hidden. The arrow keys change the beat, except while a slider has
+  focus, where they move the slider.
 
 ## Checks
 

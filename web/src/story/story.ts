@@ -122,8 +122,18 @@ export class Story {
     url.searchParams.set("chapter", String(chapter + 1));
     url.searchParams.set("beat", String(beat + 1));
     history.replaceState(null, "", url);
+    // Rendering replaces the chapter cards and the Back / Next row: keep the keyboard on the
+    // same button (by test id, else by its words), or on Next when that one is now disabled.
+    const was = document.activeElement;
+    const kept = was instanceof HTMLButtonElement && this.story.contains(was) ? { id: was.dataset.testid, text: was.textContent } : null;
     this.render();
     window.scrollTo({ top: 0 });
+    if (kept) {
+      const buttons = [...this.story.querySelectorAll<HTMLButtonElement>("button")];
+      const same = buttons.find((b) => (kept.id ? b.dataset.testid === kept.id : b.textContent === kept.text));
+      const target = same && !same.disabled ? same : buttons.find((b) => b.dataset.testid === "next");
+      target?.focus({ preventScroll: true });
+    }
   }
 
   private render(): void {

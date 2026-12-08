@@ -394,7 +394,8 @@ export class Lab {
         ),
       );
     }
-    if (focused >= 0) focusable()[focused]?.focus();
+    // (When the focused control is gone, e.g. "Show that run", the last one is the switch it was about.)
+    if (focused >= 0) (focusable()[focused] ?? focusable().at(-1))?.focus();
   }
 
   private hasTrace(compensated: boolean): boolean {
