@@ -1,6 +1,6 @@
 // Small heat maps of weight matrices: what was programmed versus what the light experienced.
 
-import { HEAT_RAMP, mix, THEME } from "../theme.ts";
+import { canvasFont, HEAT_RAMP, mix, THEME } from "../theme.ts";
 import { CanvasChart, rampColor, theme } from "./base.ts";
 
 export interface MatrixPanel {
@@ -27,7 +27,7 @@ export class MatrixView extends CanvasChart {
     const gap = 12;
     const size = Math.min((width - gap * (count - 1)) / count, height - 22);
     const offset = (width - (size * count + gap * (count - 1))) / 2;
-    ctx.font = "11px -apple-system, Segoe UI, sans-serif";
+    ctx.font = canvasFont(11);
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
     this.panels.forEach((panel, p) => {

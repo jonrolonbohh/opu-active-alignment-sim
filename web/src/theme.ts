@@ -71,6 +71,17 @@ export const SCENE = {
   none: "#000000",
 } as const;
 
+/** The three bundled families (loaded by main.ts from the @fontsource-variable packages). */
+export const FONTS = {
+  heading: '"Space Grotesk Variable", "Inter Variable", system-ui, sans-serif',
+  body: '"Inter Variable", system-ui, sans-serif',
+  mono: '"JetBrains Mono Variable", ui-monospace, monospace',
+} as const;
+
+/** A canvas `ctx.font` string in one of the bundled families. */
+export const canvasFont = (px: number, family: keyof typeof FONTS = "body", weight = 400): string =>
+  `${weight} ${px}px ${FONTS[family]}`;
+
 /** "borderStrong" becomes "--border-strong". */
 export const cssVarName = (key: string): string =>
   `--${key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`;
@@ -78,6 +89,7 @@ export const cssVarName = (key: string): string =>
 /** Publish the palette as CSS variables on the given element. */
 export function applyTheme(root: HTMLElement): void {
   for (const [key, value] of Object.entries(THEME)) root.style.setProperty(cssVarName(key), value);
+  for (const [key, value] of Object.entries(FONTS)) root.style.setProperty(`--font-${key}`, value);
 }
 
 /** "#RRGGBB" as the number three.js takes. */

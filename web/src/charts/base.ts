@@ -17,6 +17,7 @@ export abstract class CanvasChart {
     // The observer reports the initial size once construction has finished, which is when
     // subclass fields exist; drawing from inside this constructor would be too early.
     new ResizeObserver(() => this.resize()).observe(container);
+    void document.fonts.ready.then(() => this.redraw());
   }
 
   protected abstract draw(ctx: CanvasRenderingContext2D, width: number, height: number): void;

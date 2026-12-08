@@ -1,6 +1,6 @@
 // Power on each channel right now. A perfect joint reads 1.0 on every bar.
 
-import { THEME } from "../theme.ts";
+import { canvasFont, THEME } from "../theme.ts";
 import { CanvasChart, theme } from "./base.ts";
 
 export class ChannelBars extends CanvasChart {
@@ -19,7 +19,7 @@ export class ChannelBars extends CanvasChart {
     const plotH = height - pad.top - pad.bottom;
     const yMax = 1.1;
     const sy = (y: number) => pad.top + (1 - Math.max(0, y) / yMax) * plotH;
-    ctx.font = "11px -apple-system, Segoe UI, sans-serif";
+    ctx.font = canvasFont(11, "mono");
     ctx.fillStyle = colors.muted;
     ctx.strokeStyle = colors.border;
     ctx.textAlign = "right";
@@ -47,6 +47,7 @@ export class ChannelBars extends CanvasChart {
       ctx.fillStyle = colors.muted;
       ctx.fillText(String(k + 1), pad.left + (k + 0.5) * slot, pad.top + plotH + 4);
     });
+    ctx.font = canvasFont(11);
     ctx.fillText("channel", pad.left + plotW / 2, height - 13);
   }
 }

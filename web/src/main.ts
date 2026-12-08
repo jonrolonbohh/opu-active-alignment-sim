@@ -1,5 +1,8 @@
 // Entry point: three tabs (Story, Lab, Quiz) over one set of exported data.
 
+import "@fontsource-variable/inter";
+import "@fontsource-variable/space-grotesk";
+import "@fontsource-variable/jetbrains-mono";
 import "katex/dist/katex.min.css";
 import "./style.css";
 
@@ -57,7 +60,7 @@ function start(index: DataIndex): void {
   const tabs = h("nav", { class: "tabs", role: "tablist", "aria-label": "Sections" });
   const brand = h("div", { class: "brand" });
   brand.innerHTML = LOGO;
-  brand.append("OPU active alignment");
+  brand.append(h("span", { class: "brand-name" }, "OPU active alignment"));
   app.append(
     h(
       "header",
@@ -65,7 +68,12 @@ function start(index: DataIndex): void {
       brand,
       tabs,
       h("span", { class: "spacer" }),
-      h("a", { class: "repo", href: REPO, target: "_blank", rel: "noopener" }, "Source on GitHub"),
+      h(
+        "a",
+        { class: "repo", href: REPO, target: "_blank", rel: "noopener" },
+        h("span", { class: "repo-long" }, "Source on GitHub"),
+        h("span", { class: "repo-short" }, "Source"),
+      ),
     ),
     main,
   );

@@ -1,6 +1,6 @@
 // The view from above: the true merit over two axes, with the search path drawn on top.
 
-import { THEME, withAlpha } from "../theme.ts";
+import { canvasFont, THEME, withAlpha } from "../theme.ts";
 import type { Landscape, Trace } from "../trace.ts";
 import { CanvasChart, PHASE_COLORS, rampColor, theme, tickLabel, ticks } from "./base.ts";
 
@@ -192,11 +192,13 @@ export class Heatmap extends CanvasChart {
     ctx.lineWidth = 1;
     ctx.strokeRect(pad.left + 0.5, pad.top + 0.5, plotW, plotH);
     ctx.fillStyle = colors.muted;
-    ctx.font = "11px -apple-system, Segoe UI, sans-serif";
+    ctx.font = canvasFont(11, "mono");
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
     for (const t of ticks(x0, x1, 6)) ctx.fillText(tickLabel(t), sx(t), pad.top + plotH + 4);
+    ctx.font = canvasFont(11);
     ctx.fillText(axisTitle(land.axes[0]), pad.left + plotW / 2, height - 14);
+    ctx.font = canvasFont(11, "mono");
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
     for (const t of ticks(y0, y1, 5)) ctx.fillText(tickLabel(t), pad.left - 5, sy(t));
@@ -204,6 +206,7 @@ export class Heatmap extends CanvasChart {
     ctx.translate(11, pad.top + plotH / 2);
     ctx.rotate(-Math.PI / 2);
     ctx.textAlign = "center";
+    ctx.font = canvasFont(11);
     ctx.fillText(axisTitle(land.axes[1]), 0, 0);
     ctx.restore();
   }

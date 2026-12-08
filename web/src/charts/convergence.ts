@@ -1,5 +1,6 @@
 // Merit against measurement count (or station time), coloured by stage.
 
+import { canvasFont } from "../theme.ts";
 import { CanvasChart, OPTIMIZER_COLORS, PHASE_COLORS, theme, tickLabel, ticks } from "./base.ts";
 
 export interface Series {
@@ -56,7 +57,7 @@ export class ConvergenceChart extends CanvasChart {
 
     ctx.strokeStyle = colors.border;
     ctx.fillStyle = colors.muted;
-    ctx.font = "11px -apple-system, Segoe UI, sans-serif";
+    ctx.font = canvasFont(11, "mono");
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
     for (const t of ticks(yMin, 1, 4)) {
@@ -71,6 +72,7 @@ export class ConvergenceChart extends CanvasChart {
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
     for (const t of ticks(0, xMax, 6)) ctx.fillText(tickLabel(t), sx(t), pad.top + plotH + 4);
+    ctx.font = canvasFont(11);
     ctx.fillText(this.xLabel, pad.left + plotW / 2, height - 13);
 
     if (this.limit !== null) {
@@ -104,7 +106,7 @@ export class ConvergenceChart extends CanvasChart {
     }
     if (this.others.length > 0) {
       // legend: which thin line is which search method
-      ctx.font = "11px -apple-system, Segoe UI, sans-serif";
+      ctx.font = canvasFont(11);
       ctx.textAlign = "right";
       ctx.textBaseline = "middle";
       [main, ...this.others].forEach((series, row) => {

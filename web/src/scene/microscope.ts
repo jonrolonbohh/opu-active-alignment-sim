@@ -1,7 +1,7 @@
 // The "microscope" inset: the same misalignment drawn at true scale.
 // The 3D view exaggerates motion so you can see it; this view does not.
 
-import { THEME, withAlpha } from "../theme.ts";
+import { canvasFont, THEME, withAlpha } from "../theme.ts";
 import { spotOffset } from "./microscope-math.ts";
 import type { MicroscopeSpec } from "./microscope-math.ts";
 
@@ -13,6 +13,7 @@ export class Microscope {
   constructor(container: HTMLElement) {
     container.append(this.canvas);
     new ResizeObserver(() => this.draw()).observe(container);
+    void document.fonts.ready.then(() => this.draw());
   }
 
   setSpec(spec: MicroscopeSpec): void {
@@ -43,7 +44,7 @@ export class Microscope {
     const size = Math.min(panel - 12, box.height - 44);
     const scale = size / (2 * spec.window);
 
-    ctx.font = "11px -apple-system, Segoe UI, sans-serif";
+    ctx.font = canvasFont(11);
     ctx.textAlign = "center";
     spec.views.forEach((view, index) => {
       const cx = panel * (index + 0.5);
