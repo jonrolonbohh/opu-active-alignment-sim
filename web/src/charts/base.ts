@@ -1,8 +1,19 @@
 // A canvas that keeps itself sharp on high-DPI screens and redraws when resized.
 
-import { HEAT_RAMP, OPTIMIZER_COLORS, PHASE_COLORS, rgb, THEME } from "../theme.ts";
+import { canvasFont, HEAT_RAMP, OPTIMIZER_COLORS, PHASE_COLORS, rgb, THEME } from "../theme.ts";
 
 export { OPTIMIZER_COLORS, PHASE_COLORS };
+
+let canvasFonts: Promise<unknown> | null = null;
+/** Resolves once the fonts the canvases draw with have really loaded (fonts.ready alone can
+ *  resolve before any load has started, because canvas text never triggers one by itself). */
+export function whenCanvasFontsLoaded(): Promise<unknown> {
+  canvasFonts ??= Promise.all([
+    document.fonts.load(canvasFont(11, "mono")),
+    document.fonts.load(canvasFont(11)),
+  ]).catch(() => undefined);
+  return canvasFonts;
+}
 
 export abstract class CanvasChart {
   readonly canvas: HTMLCanvasElement;
@@ -17,7 +28,10 @@ export abstract class CanvasChart {
     // The observer reports the initial size once construction has finished, which is when
     // subclass fields exist; drawing from inside this constructor would be too early.
     new ResizeObserver(() => this.resize()).observe(container);
-    void document.fonts.ready.then(() => this.redraw());
+    // Redraw with the real fonts; a chart that is still unsized draws on its first resize.
+    void whenCanvasFontsLoaded().then(() => {
+      if (this.canvas.isConnected) this.redraw();
+    });
   }
 
   protected abstract draw(ctx: CanvasRenderingContext2D, width: number, height: number): void;

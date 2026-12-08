@@ -67,7 +67,6 @@ function start(index: DataIndex): void {
       { class: "topbar" },
       brand,
       tabs,
-      h("span", { class: "spacer" }),
       h(
         "a",
         { class: "repo", href: REPO, target: "_blank", rel: "noopener" },

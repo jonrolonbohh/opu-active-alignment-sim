@@ -2,6 +2,7 @@
 // The 3D view exaggerates motion so you can see it; this view does not.
 
 import { canvasFont, THEME, withAlpha } from "../theme.ts";
+import { whenCanvasFontsLoaded } from "../charts/base.ts";
 import { spotOffset } from "./microscope-math.ts";
 import type { MicroscopeSpec } from "./microscope-math.ts";
 
@@ -13,7 +14,9 @@ export class Microscope {
   constructor(container: HTMLElement) {
     container.append(this.canvas);
     new ResizeObserver(() => this.draw()).observe(container);
-    void document.fonts.ready.then(() => this.draw());
+    void whenCanvasFontsLoaded().then(() => {
+      if (this.canvas.isConnected) this.draw();
+    });
   }
 
   setSpec(spec: MicroscopeSpec): void {
