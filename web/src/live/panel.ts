@@ -16,6 +16,8 @@ export interface LiveHost {
   current(): Trace | null;
   settings(): { scenario: string; optimizer: string; noise: string; comp: boolean };
   show(trace: Trace): void;
+  /** The status changed (loading, ready, running, unavailable). */
+  notify?(): void;
 }
 
 type Status = "idle" | "loading" | "ready" | "running" | "unavailable";
@@ -66,7 +68,9 @@ export class LivePanel {
   // ---- states ---------------------------------------------------------------------
 
   private say(status: Status, text: string): void {
+    const changed = status !== this.status;
     this.status = status;
+    if (changed) this.host.notify?.();
     setReadout(this.message, status, text);
     this.element.dataset.status = status;
   }

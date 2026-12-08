@@ -50,6 +50,7 @@ export class Timeline {
     this.dim = h("i", { class: "timeline-dim" });
     this.bar = h("div", { class: "timeline-bar", "aria-hidden": "true" }, this.dim);
     this.labels = h("div", { class: "timeline-labels", "aria-hidden": "true" });
+    new ResizeObserver(() => this.fitLabels()).observe(this.labels);
     this.element = h(
       "div",
       { class: "timeline" },
@@ -72,6 +73,16 @@ export class Timeline {
       ),
     );
     this.setPosition(Number(this.input.value));
+    this.fitLabels();
+  }
+
+  /** A name shows only if it fits its band whole; short phases stay as colour only. */
+  private fitLabels(): void {
+    const spans = [...this.labels.children] as HTMLElement[];
+    for (const span of spans) span.style.visibility = "visible";
+    for (const span of spans) {
+      if (span.scrollWidth > span.clientWidth) span.style.visibility = "hidden";
+    }
   }
 
   /** Move the handle and dim everything after it. */

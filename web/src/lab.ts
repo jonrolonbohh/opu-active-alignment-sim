@@ -64,6 +64,8 @@ export class Lab {
   private timeline!: Timeline;
   /** True while the last step is on screen, so the checks only "arrive" when the run gets there. */
   private verdictShown = false;
+  private setupDetails: HTMLDetailsElement | null = null;
+  private setupWide: MediaQueryList | null = null;
   private stopWatchingWidth: (() => void) | null = null;
   private controls!: HTMLElement;
   private live!: LivePanel;
@@ -190,6 +192,10 @@ export class Lab {
       current: () => this.trace,
       settings: () => ({ ...this.state }),
       show: (trace) => void this.present(trace, 0, true),
+      // A folded Setup must not hide what the live run just said.
+      notify: () => {
+        if (this.setupDetails && !this.setupWide?.matches) this.setupDetails.open = true;
+      },
     });
 
     this.root.append(
@@ -200,6 +206,7 @@ export class Lab {
         h(
           "div",
           { class: "lab-main" },
+          this.errorBox,
           h(
             "div",
             { class: "lab-top" },
@@ -284,10 +291,13 @@ export class Lab {
       h("div", {}, h("h2", {}, "Setup"), h("p", {}, "Pick a saved run, then replay it.")),
       h("span", { class: "fold", "aria-hidden": "true" }),
     );
-    const details = h("details", { class: "setup-details", open: true }, summary, h("div", { class: "setup-body" }, this.controls, this.errorBox, this.live.element));
+    const details = h("details", { class: "setup-details", open: true }, summary, h("div", { class: "setup-body" }, this.controls, this.live.element));
     const wide = matchMedia("(min-width: 1000px)");
     const keepOpen = () => {
-      if (wide.matches) details.open = true;
+      if (wide.matches) {
+        details.open = true;
+        summary.tabIndex = -1; // nothing to toggle, so no keyboard stop
+      } else summary.removeAttribute("tabindex");
     };
     // Side by side there is nothing to fold away, so the heading is not a button.
     summary.addEventListener("click", (event) => {
@@ -296,6 +306,8 @@ export class Lab {
     wide.addEventListener("change", keepOpen);
     this.stopWatchingWidth = () => wide.removeEventListener("change", keepOpen);
     keepOpen();
+    this.setupDetails = details;
+    this.setupWide = wide;
     return h("aside", { class: "card lab-setup", "aria-label": "Setup" }, details);
   }
 
