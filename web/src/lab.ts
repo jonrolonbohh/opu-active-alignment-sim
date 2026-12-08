@@ -13,6 +13,7 @@ import type { DataIndex } from "./data.ts";
 import { LivePanel } from "./live/panel.ts";
 import { AXIS_LABELS, AXIS_UNITS, clear, formatNumber, h, setReadout } from "./dom.ts";
 import { TracePlayer } from "./player.ts";
+import { uncompensatedTwin } from "./twin.ts";
 import { Scene3D } from "./scene/scene3d.ts";
 import { LatestOnly } from "./latest.ts";
 import type { Ticket } from "./latest.ts";
@@ -287,9 +288,7 @@ export class Lab {
       "Cure-shift compensation",
       hasUncompensated ? [] : ["off"],
     );
-    comp.title = hasUncompensated
-      ? "Bond the same unit with or without the pre-compensation offset"
-      : "The uncompensated twin is recorded for: gradient ascent, medium noise, typical placement";
+    comp.title = "Bond the same unit with or without the pre-compensation offset";
     this.controls.append(
       field("Assembly", scenario),
       field("Search method", optimizer),
@@ -297,6 +296,27 @@ export class Lab {
       field("Starting placement", start),
       field("Cure-shift compensation", comp),
     );
+    // "off" is greyed out for most settings: say why, in view, and offer the way there
+    const twin = hasUncompensated ? null : uncompensatedTwin(this.index.traces, state.scenario);
+    if (twin) {
+      const setup = [
+        OPTIMIZER_NAMES[twin.optimizer] ?? twin.optimizer,
+        `${twin.noise} noise`,
+        this.index.starts[twin.start] ?? twin.start,
+      ].join(" · ");
+      const show = h("button", { class: "link-btn", "data-testid": "show-uncompensated" }, "Show that run");
+      show.addEventListener("click", () =>
+        this.change({ optimizer: twin.optimizer, noise: twin.noise, start: twin.start, comp: false }),
+      );
+      this.controls.append(
+        h(
+          "div",
+          { class: "control-note", "data-testid": "comp-hint" },
+          `Why is “off” greyed out? The run without compensation is saved for one setup only: ${setup}. `,
+          show,
+        ),
+      );
+    }
   }
 
   private hasTrace(compensated: boolean): boolean {

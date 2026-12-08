@@ -74,6 +74,12 @@ select {
 .segmented button:hover { color: var(--fg); }
 .segmented button[aria-pressed="true"] { background: var(--blue); color: #0b1620; font-weight: 600; }
 .segmented button:disabled { opacity: 0.4; cursor: not-allowed; }
+.control-note { flex: 1 1 100%; font-size: 0.82rem; color: var(--faint); margin-top: -4px; }
+.link-btn {
+  background: none; border: 0; padding: 0; cursor: pointer;
+  color: var(--blue); text-decoration: underline; font-size: inherit;
+}
+.link-btn:hover { color: var(--fg); }
 button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 
 .btn {
