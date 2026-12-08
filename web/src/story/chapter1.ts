@@ -82,8 +82,8 @@ const dimmer: Beat = {
       readouts.set([["y = w × x =", `${w.toFixed(2)} × ${x.toFixed(2)} = ${(w * x).toFixed(2)}`]]);
     };
     controls.append(
-      slider({ label: "input brightness x", min: 0, max: 1, step: 0.01, value: x, format: (v) => v.toFixed(2), onInput: (v) => ((x = v), update()), testid: "slider-x" }).row,
-      slider({ label: "pixel weight w", min: 0, max: 1, step: 0.01, value: w, format: (v) => v.toFixed(2), onInput: (v) => ((w = v), update()) }).row,
+      slider({ label: "input brightness x", tone: "orange", min: 0, max: 1, step: 0.01, value: x, format: (v) => v.toFixed(2), onInput: (v) => ((x = v), update()), testid: "slider-x" }).row,
+      slider({ label: "pixel weight w", tone: "blue", min: 0, max: 1, step: 0.01, value: w, format: (v) => v.toFixed(2), onInput: (v) => ((w = v), update()) }).row,
       readouts.row,
     );
     update();

@@ -16,6 +16,8 @@ import { TracePlayer } from "./player.ts";
 import { uncompensatedTwin } from "./twin.ts";
 import { Scene3D } from "./scene/scene3d.ts";
 import { LatestOnly } from "./latest.ts";
+import { btn, optionList, picker, segmented, toggleSwitch } from "./ui/controls.ts";
+import type { Choice } from "./ui/controls.ts";
 import type { Ticket } from "./latest.ts";
 import type { Landscape, StepEvent, Trace } from "./trace.ts";
 
@@ -25,6 +27,9 @@ const OPTIMIZER_NAMES: Record<string, string> = {
   "dither-gradient": "Dither lock-in",
   "nelder-mead": "Nelder-Mead",
 };
+
+/** Choices whose value is the text on the button. */
+const texts = (labels: string[]): Choice<string>[] => labels.map((text) => ({ value: text, text }));
 
 interface LabState {
   scenario: string;
@@ -121,7 +126,7 @@ export class Lab {
     this.el = {
       caption: h("div", { class: "caption", "data-testid": "caption" }),
       counter: h("span", { class: "counter", "data-testid": "step" }),
-      play: h("button", { class: "btn primary", "data-testid": "play" }, "Play"),
+      play: btn("Play", () => this.player.toggle(), "primary"),
       verdict: h("div", { class: "verdict", "data-testid": "verdict", "data-value": "pending" }, "…"),
       metrics: h("div"),
       merit: h("span", { "data-testid": "merit" }),
@@ -136,32 +141,44 @@ export class Lab {
       this.player.pause();
       this.player.seek(Number(this.scrubber.value));
     });
-    this.el.play.addEventListener("click", () => this.player.toggle());
-    const restart = h("button", { class: "btn" }, "Restart");
-    restart.addEventListener("click", () => {
+    this.el.play.dataset.testid = "play";
+    const restart = btn("Restart", () => {
       this.player.seek(0);
       this.player.play();
     });
-    const speed = this.segmented(
-      ["0.5×", "1×", "4×", "16×"],
-      "1×",
-      (label) => (this.player.speed = Number(label.replace("×", ""))),
-      "Playback speed",
-    );
+    const speed = segmented({
+      label: "Playback speed",
+      choices: texts(["0.5×", "1×", "4×", "16×"]),
+      value: "1×",
+      onPick: (label) => (this.player.speed = Number(label.replace("×", ""))),
+    });
 
-    const viewToggle = this.segmented(["auto", "wide", "close"], "auto", (label) => {
-      this.state.view = label === "wide" ? "coarse" : label === "close" ? "fine" : "auto";
-      this.showStep(this.player.index, this.player.current);
+    const viewToggle = segmented({
+      label: "Map view",
+      choices: texts(["auto", "wide", "close"]),
+      value: "auto",
+      onPick: (label) => {
+        this.state.view = label === "wide" ? "coarse" : label === "close" ? "fine" : "auto";
+        this.showStep(this.player.index, this.player.current);
+      },
     });
-    const xToggle = this.segmented(["measurements", "time"], "measurements", (label) => {
-      this.state.xAxis = label as LabState["xAxis"];
-      void this.refreshSeries();
+    const xToggle = segmented({
+      label: "Horizontal axis",
+      choices: texts(["measurements", "time"]),
+      value: "measurements",
+      onPick: (label) => {
+        this.state.xAxis = label as LabState["xAxis"];
+        void this.refreshSeries();
+      },
     });
-    const compare = h("input", { type: "checkbox", "data-testid": "compare" });
-    compare.checked = this.state.compare;
-    compare.addEventListener("change", () => {
-      this.state.compare = compare.checked;
-      void this.refreshSeries();
+    const compare = toggleSwitch({
+      label: "Overlay the other three search methods",
+      checked: this.state.compare,
+      testid: "compare",
+      onChange: (checked) => {
+        this.state.compare = checked;
+        void this.refreshSeries();
+      },
     });
 
     this.live = new LivePanel(this.index, {
@@ -195,7 +212,7 @@ export class Lab {
           { class: "card" },
           h("div", { class: "card-head" }, h("h3", {}, "Merit over the run"), xToggle),
           convergenceBox,
-          h("label", { class: "toggle" }, compare, "overlay the other three search methods"),
+          compare.row,
         ),
         h(
           "div",
@@ -224,77 +241,66 @@ export class Lab {
     this.buildControls();
   }
 
-  private segmented(
-    labels: string[],
-    selected: string,
-    onPick: (label: string) => void,
-    ariaLabel = "",
-    disabled: string[] = [],
-  ): HTMLElement {
-    const group = h("div", { class: "segmented", role: "group", "aria-label": ariaLabel });
-    for (const label of labels) {
-      const button = h("button", { "aria-pressed": String(label === selected), "data-option": label }, label);
-      button.disabled = disabled.includes(label);
-      button.addEventListener("click", () => {
-        for (const other of group.querySelectorAll("button")) other.setAttribute("aria-pressed", "false");
-        button.setAttribute("aria-pressed", "true");
-        onPick(label);
-      });
-      group.append(button);
-    }
-    return group;
-  }
-
   private buildControls(): void {
+    // Rebuilding drops the focused control: put the keyboard back on the same one afterwards.
+    const focusable = () => [...this.controls.querySelectorAll<HTMLElement>("button, input")];
+    const focused = focusable().indexOf(document.activeElement as HTMLElement);
     clear(this.controls);
     const state = this.state;
     const field = (label: string, control: HTMLElement) =>
       h("div", { class: "field" }, h("span", { class: "label" }, label), control);
 
-    const scenario = h("select", { "data-testid": "scenario", "aria-label": "Scenario" });
-    for (const [name, info] of Object.entries(this.index.scenarios)) {
-      const option = h("option", { value: name }, info.title);
-      option.selected = name === state.scenario;
-      scenario.append(option);
-    }
-    scenario.addEventListener("change", () => this.change({ scenario: scenario.value }));
+    const scenario = picker({
+      label: "Assembly",
+      testid: "scenario",
+      value: state.scenario,
+      choices: Object.entries(this.index.scenarios).map(([value, info]): Choice<string> => {
+        const open = info.title.indexOf(" (");
+        return open < 0
+          ? { value, text: info.title }
+          : { value, text: info.title.slice(0, open), hint: info.title.slice(open + 2).replace(/\)$/, "") };
+      }),
+      onPick: (value) => this.change({ scenario: value }),
+    });
 
-    const names = this.index.optimizers.map((name) => OPTIMIZER_NAMES[name] ?? name);
-    const optimizer = this.segmented(
-      names,
-      OPTIMIZER_NAMES[state.optimizer],
-      (label) => this.change({ optimizer: this.index.optimizers[names.indexOf(label)] }),
-      "Search method",
-    );
-    optimizer.dataset.testid = "optimizer";
-    const noise = this.segmented(
-      Object.keys(this.index.noise_levels),
-      state.noise,
-      (label) => this.change({ noise: label }),
-      "Detector noise",
-    );
-    const startLabels = Object.values(this.index.starts);
-    const start = this.segmented(
-      startLabels,
-      this.index.starts[state.start],
-      (label) => this.change({ start: Object.keys(this.index.starts)[startLabels.indexOf(label)] }),
-      "Starting placement",
-    );
+    const optimizer = optionList({
+      label: "Search method",
+      testid: "optimizer",
+      value: state.optimizer,
+      choices: this.index.optimizers.map((name): Choice<string> => ({
+        value: name,
+        text: OPTIMIZER_NAMES[name] ?? name,
+        dot: OPTIMIZER_COLORS[name],
+      })),
+      onPick: (value) => this.change({ optimizer: value }),
+    });
+    const noise = segmented({
+      label: "Detector noise",
+      choices: texts(Object.keys(this.index.noise_levels)),
+      value: state.noise,
+      onPick: (value) => this.change({ noise: value }),
+    });
+    const start = segmented({
+      label: "Starting placement",
+      choices: Object.entries(this.index.starts).map(([value, text]): Choice<string> => ({ value, text })),
+      value: state.start,
+      onPick: (value) => this.change({ start: value }),
+    });
     const hasUncompensated = this.hasTrace(false);
-    const comp = this.segmented(
-      ["pre-offset on", "off"],
-      state.comp ? "pre-offset on" : "off",
-      (label) => this.change({ comp: label !== "off" }),
-      "Cure-shift compensation",
-      hasUncompensated ? [] : ["off"],
-    );
-    comp.title = "Bond the same unit with or without the pre-compensation offset";
+    // With no uncompensated run saved for this setup the switch cannot be turned off.
+    const comp = toggleSwitch({
+      label: "Cure-shift pre-offset",
+      checked: state.comp || !hasUncompensated,
+      disabled: !hasUncompensated,
+      onChange: (checked) => this.change({ comp: checked }),
+    });
+    comp.row.title = "Bond the same unit with or without the pre-compensation offset";
     this.controls.append(
       field("Assembly", scenario),
       field("Search method", optimizer),
       field("Detector noise", noise),
       field("Starting placement", start),
-      field("Cure-shift compensation", comp),
+      comp.row,
     );
     // "off" is greyed out for most settings: say why, in view, and offer the way there
     const twin = hasUncompensated ? null : uncompensatedTwin(this.index.traces, state.scenario);
@@ -304,7 +310,7 @@ export class Lab {
         `${twin.noise} noise`,
         this.index.starts[twin.start] ?? twin.start,
       ].join(" · ");
-      const show = h("button", { class: "link-btn", "data-testid": "show-uncompensated" }, "Show that run");
+      const show = h("button", { type: "button", class: "link-btn", "data-testid": "show-uncompensated" }, "Show that run");
       show.addEventListener("click", () =>
         this.change({ optimizer: twin.optimizer, noise: twin.noise, start: twin.start, comp: false }),
       );
@@ -317,6 +323,7 @@ export class Lab {
         ),
       );
     }
+    if (focused >= 0) focusable()[focused]?.focus();
   }
 
   private hasTrace(compensated: boolean): boolean {

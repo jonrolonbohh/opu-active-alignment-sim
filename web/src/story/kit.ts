@@ -4,6 +4,7 @@ import katex from "katex";
 
 import { h } from "../dom.ts";
 import { THEME } from "../theme.ts";
+import { btn, rangeSlider } from "../ui/controls.ts";
 import { elapsedSeconds } from "./playback.ts";
 
 const NS = "http://www.w3.org/2000/svg";
@@ -100,6 +101,7 @@ export interface SliderOptions {
   format: (value: number) => string;
   onInput: (value: number) => void;
   testid?: string;
+  tone?: "accent" | "orange" | "blue";
 }
 
 export interface Slider {
@@ -110,38 +112,18 @@ export interface Slider {
 
 /** A labelled slider that reports its value as it moves. */
 export function slider(options: SliderOptions): Slider {
-  const input = h("input", {
-    type: "range",
-    min: options.min,
-    max: options.max,
-    step: options.step,
-    value: options.value,
-    "aria-label": options.label,
-    "data-testid": options.testid,
-  });
-  const output = h("output", {}, options.format(options.value));
-  const update = (notify: boolean) => {
-    const value = Number(input.value);
-    output.textContent = options.format(value);
-    if (notify) options.onInput(value);
-  };
-  input.addEventListener("input", () => update(true));
+  const range = rangeSlider(options);
   return {
-    row: h("div", { class: "slider-row" }, h("label", {}, options.label), input, output),
-    set(value: number) {
-      input.value = String(value);
-      update(true);
-    },
+    row: range.row,
+    set: (value: number) => range.set(value),
     get value() {
-      return Number(input.value);
+      return range.value;
     },
   };
 }
 
 export function button(text: string, onClick: () => void, primary = false): HTMLButtonElement {
-  const element = h("button", { class: primary ? "btn primary" : "btn" }, text);
-  element.addEventListener("click", onClick);
-  return element;
+  return btn(text, onClick, primary ? "primary" : "secondary");
 }
 
 export const ease = (t: number): number => t * t * (3 - 2 * t);

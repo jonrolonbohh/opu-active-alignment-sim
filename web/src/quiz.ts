@@ -1,6 +1,7 @@
 // The self-quiz: multiple-choice questions with explanations, plus prompts to answer out loud.
 
 import { clear, h } from "./dom.ts";
+import { btn, segmented } from "./ui/controls.ts";
 import { PROMPTS, QUESTIONS, TOPIC_SHORT, TOPICS } from "./quiz-data.ts";
 import type { Question, TopicId } from "./quiz-data.ts";
 
@@ -67,18 +68,17 @@ export class Quiz {
 
   private build(): void {
     clear(this.root);
-    const filter = h("div", { class: "segmented", role: "group", "aria-label": "Topic" });
     const choices: [TopicId | "all", string][] = [["all", "All topics"], ...(Object.entries(TOPIC_SHORT) as [TopicId, string][])];
-    for (const [id, name] of choices) {
-      const pick = h("button", { "aria-pressed": String(id === this.topic) }, name);
-      pick.addEventListener("click", () => {
-        this.topic = id;
+    const filter = segmented<string>({
+      label: "Topic",
+      choices: choices.map(([value, text]) => ({ value, text })),
+      value: this.topic,
+      onPick: (id) => {
+        this.topic = id as TopicId | "all";
         this.build();
-      });
-      filter.append(pick);
-    }
-    const restart = h("button", { class: "btn" }, "Start again in a new order");
-    restart.addEventListener("click", () => {
+      },
+    });
+    const restart = btn("Start again in a new order", () => {
       this.answers.clear();
       this.seed += 1;
       this.build();

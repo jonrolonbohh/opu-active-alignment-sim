@@ -3,6 +3,7 @@
 
 import type { DataIndex } from "../data.ts";
 import { formatNumber, h, setReadout } from "../dom.ts";
+import { btn } from "../ui/controls.ts";
 import type { Trace } from "../trace.ts";
 import { LiveRunner, traceDifference } from "./client.ts";
 import type { LiveArgs } from "./client.ts";
@@ -70,8 +71,8 @@ export class LivePanel {
   }
 
   private renderIdle(): void {
-    const start = h("button", { class: "btn", type: "button", "data-testid": "live-start" }, "Run live in your browser");
-    start.addEventListener("click", () => void this.start(start));
+    const start = btn("Run live in your browser", () => void this.start(start));
+    start.dataset.testid = "live-start";
     this.body.replaceChildren(start);
     this.say(
       "idle",
@@ -115,20 +116,23 @@ export class LivePanel {
 
   private renderReady(): void {
     const number = (label: string, testid: string, step: string) => {
-      const input = h("input", { type: "number", step, "data-testid": testid, "aria-label": label });
+      const input = h("input", { type: "number", class: "number-box", step, "data-testid": testid, "aria-label": label });
       return { input, field: h("label", { class: "field" }, h("span", { class: "label" }, label), input) };
     };
     const x = number("start error x [µm]", "live-x", "0.5");
     const y = number("start error y [µm]", "live-y", "0.5");
     const seed = number("noise seed", "live-seed", "1");
     this.inputs = { x: x.input, y: y.input, seed: seed.input };
-    const run = h("button", { class: "btn primary", type: "button", "data-testid": "live-run" }, "Run");
-    const random = h("button", { class: "btn", type: "button", "data-testid": "live-random" }, "Random start");
-    run.addEventListener("click", () => void this.run([run, random]));
-    random.addEventListener("click", () => {
-      this.randomise();
-      void this.run([run, random]);
-    });
+    const run: HTMLButtonElement = btn("Run", () => void this.run([run, random]), "primary");
+    run.dataset.testid = "live-run";
+    const random: HTMLButtonElement = btn(
+      "Random start",
+      () => {
+        this.randomise();
+        void this.run([run, random]);
+      },
+    );
+    random.dataset.testid = "live-random";
     this.body.replaceChildren(x.field, y.field, seed.field, run, random);
     this.fillFrom(this.host.current());
     this.say(
