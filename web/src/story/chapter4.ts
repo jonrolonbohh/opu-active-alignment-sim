@@ -146,7 +146,9 @@ const shrink: Beat = {
         void a.run(3400, (t) => demo(outAndBack(t, cure, 1)));
         const full = 380 - 0.011 * 500 * 0.24 * scale; // the part's centre at 100 %
         void travel(a, shiftTag, [(full + 380) / 2, 95], SHIFT_AT, 700, 1250);
-        void fadeIn(a, shiftTag, 400, { delay: 1250 }); // unseen until it rises
+        // unseen until it rises; as long as the travel and started after it, so it ends last (its last frame
+        // clears the inline translate, which must not happen while the tag is still flying)
+        void fadeIn(a, shiftTag, 700, { delay: 1250 });
       },
     });
     build.step({ hold: 2000 });
@@ -427,7 +429,7 @@ const ruined: Beat = {
         reveal: [...scene.perfect, red.position, red.light, ...red.dots, scene.lightTag!],
         play: (a) => {
           void travel(a, scene.lightTag!, scene.lightDotAt(), scene.lightTagAt(), 600, 600);
-          void fadeIn(a, scene.lightTag!, 400, { delay: 600 }); // unseen until it rises
+          void fadeIn(a, scene.lightTag!, 600, { delay: 600 }); // unseen until it rises; ends with the travel, after it
         },
       });
       step({
@@ -615,7 +617,7 @@ const learn: Beat = {
         void drawOn(a, average, 800);
         void fadeIn(a, band, 500, { delay: 600 });
         void travel(a, averageTag, tagFrom, tagAt, 700, 1300);
-        void fadeIn(a, averageTag, 400, { delay: 1300 }); // unseen until it rises
+        void fadeIn(a, averageTag, 700, { delay: 1300 }); // unseen until it rises; ends with the travel, after it
       },
     });
     build.step({
@@ -758,7 +760,7 @@ const verify: Beat = {
         // (on a narrow screen that would scroll the page sideways)
         from[0] = Math.min(from[0], stage.getBoundingClientRect().right - verdictBox.getBoundingClientRect().right);
         void travel(a, verdictBox, from, [0, 0], 700, delay);
-        void fadeIn(a, verdictBox, 300, { delay });
+        void fadeIn(a, verdictBox, 700, { delay }); // ends with the travel, after it
       },
     });
     build.step({ hold: 2000 });
