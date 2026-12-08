@@ -68,9 +68,13 @@ export class Quiz {
   private seed = 1;
   /** question -> whether it was answered correctly */
   private answers = new Map<Question, boolean>();
-  private scoreBox = h("div", { class: "score", "data-testid": "score", "aria-live": "polite" });
+  /** question -> index (in the data) of the option picked, so a rebuilt card shows its answer */
+  private picks = new Map<Question, number>();
+  private scoreBox = h("div", { class: "score quiz-progress", "data-testid": "score", "aria-live": "polite" });
+  private scoreLines = h("div", { class: "score-lines" });
+  private scoreNotes = h("div", { class: "score-notes" });
   private ring = progressRing(92);
-  private ringNumber = h("span", { class: "ring-number" });
+  private ringNumber = h("span", { class: "ring-number", "aria-hidden": "true" });
   private topicRows = new Map<TopicId | "all", HTMLButtonElement>();
   private list = h("div", { class: "quiz-list" });
   private prompts = h("div", { class: "quiz-prompts" });
@@ -98,6 +102,7 @@ export class Quiz {
   /** Build the page once. A topic change or an answer then only redraws the list and the numbers, so the page does not fade in again. */
   private build(): void {
     clear(this.root);
+    this.scoreBox.append(h("div", { class: "ring-wrap" }, this.ring.element, this.ringNumber), this.scoreLines, this.scoreNotes);
     const topics = h("div", { class: "quiz-topics", role: "group", "aria-label": "Topics" });
     for (const [id, name, count] of TOPIC_ROWS) {
       const row = h(
@@ -115,6 +120,7 @@ export class Quiz {
     }
     const restart = btn("Start again in a new order", () => {
       this.answers.clear();
+      this.picks.clear();
       this.seed += 1;
       this.render();
       window.scrollTo({ top: 0 });
@@ -139,7 +145,7 @@ export class Quiz {
           h(
             "aside",
             { class: "quiz-side", "aria-label": "Progress and topics" },
-            h("div", { class: "quiz-progress" }, h("div", { class: "ring-wrap" }, this.ring.element, this.ringNumber), this.scoreBox),
+            this.scoreBox,
             h("div", { class: "quiz-topics-field" }, h("span", { class: "quiz-side-label" }, "Topics"), topics),
             restart,
           ),
@@ -162,45 +168,49 @@ export class Quiz {
     const options = h("div", { class: "options" });
     // shuffle the options too, so the right answer is not always in the same place
     const order = shuffled(question.options.map((_, k) => k), this.seed * 97 + number * 13 + 5);
-    const buttons = order.map((optionIndex, place) => {
-      const option = h(
+    const buttons = order.map((optionIndex, place) =>
+      h(
         "button",
         { type: "button", class: "option", "data-correct": String(optionIndex === question.answer) },
         h("span", { class: "badge", "aria-hidden": "true" }, "ABCD"[place]),
         h("span", { class: "option-text" }, question.options[optionIndex]),
+      ),
+    );
+    /** Lock the card on the picked option and open the explanation. */
+    const settle = (picked: number, byUser: boolean) => {
+      const right = picked === question.answer;
+      buttons.forEach((other, place) => {
+        other.disabled = true;
+        if (other.dataset.correct === "true") this.mark(other, "right");
+        else if (order[place] === picked) this.mark(other, "wrong");
+      });
+      const link = h(
+        "a",
+        { href: `?mode=story&chapter=${question.review.chapter}&beat=${question.review.beat}` },
+        `Review: chapter ${question.review.chapter}, step ${question.review.beat}`,
       );
+      const body = h(
+        "div",
+        { class: "explain", "data-state": right ? "right" : "wrong", tabindex: -1 },
+        h("div", { class: "verdict-label" }, right ? "Right" : "Not quite"),
+        h("p", {}, question.explanation),
+        link,
+      );
+      explain.replaceChildren(h("div", { class: "explain-clip" }, body));
+      void explain.offsetHeight; // settle the closed state first, so opening it animates
+      explain.dataset.open = "true";
+      if (byUser) body.focus({ preventScroll: true }); // every option is disabled now: keep keyboard focus alive
+    };
+    buttons.forEach((option, place) => {
       option.addEventListener("click", () => {
-        const right = optionIndex === question.answer;
-        this.answers.set(question, right);
-        for (const other of buttons) {
-          other.disabled = true;
-          if (other.dataset.correct === "true") this.mark(other, "right");
-        }
-        if (!right) this.mark(option, "wrong");
-        const link = h(
-          "a",
-          { href: `?mode=story&chapter=${question.review.chapter}&beat=${question.review.beat}` },
-          `Review: chapter ${question.review.chapter}, step ${question.review.beat}`,
-        );
-        explain.replaceChildren(
-          h(
-            "div",
-            { class: "explain-clip" },
-            h(
-              "div",
-              { class: "explain", "data-state": right ? "right" : "wrong" },
-              h("div", { class: "verdict-label" }, right ? "Right" : "Not quite"),
-              h("p", {}, question.explanation),
-              link,
-            ),
-          ),
-        );
-        void explain.offsetHeight; // settle the closed state first, so opening it animates
-        explain.dataset.open = "true";
+        this.answers.set(question, order[place] === question.answer);
+        this.picks.set(question, order[place]);
+        settle(order[place], true);
         this.updateScore();
       });
-      return option;
     });
+    const earlier = this.picks.get(question);
+    if (earlier !== undefined) settle(earlier, false);
     options.append(...buttons);
     return h(
       "section",
@@ -225,13 +235,15 @@ export class Quiz {
     const visible = this.visible();
     const answered = visible.filter((q) => this.answers.has(q)).length;
     const correct = visible.filter((q) => this.answers.get(q)).length;
-    this.ring.set(answered, visible.length, `${answered} of ${visible.length} answered`);
+    this.ring.set(answered, visible.length, `${answered} of ${visible.length} answered, ${correct} right`);
     this.ringNumber.textContent = String(correct);
+    const num = (n: number) => h("span", { class: "num" }, String(n));
     const parts: (Node | string)[] = [
-      h("strong", { class: "score-right" }, `${correct} right`),
-      h("div", { class: "score-line" }, `of ${answered} answered`),
-      h("div", { class: "score-line faint" }, `${visible.length - answered} to go`),
+      h("strong", { class: "score-right" }, num(correct), " right"),
+      h("div", { class: "score-line" }, "of ", num(answered), " answered"),
+      h("div", { class: "score-line faint" }, num(visible.length - answered), " to go"),
     ];
+    const notes: Node[] = [];
     if (answered === visible.length && visible.length > 0) {
       const share = correct / visible.length;
       if (this.topic === "all") {
@@ -245,22 +257,23 @@ export class Quiz {
         })
         .filter((entry) => entry.missed > 0)
         .sort((a, b) => b.missed - a.missed)[0];
-      parts.push(
+      notes.push(
         h(
           "div",
           { class: "score-note" },
-          share === 1
-            ? "Every one right. Now try explaining them out loud, below."
-            : weakest
-              ? `Done: ${Math.round(100 * share)} %. Most misses in “${TOPICS[weakest.id]}”.`
-              : `Done: ${Math.round(100 * share)} %.`,
+          ...(share === 1
+            ? ["Every one right. Now try explaining them out loud, below."]
+            : ["Done: ", h("span", { class: "num" }, `${Math.round(100 * share)} %`), weakest ? `. Most misses in “${TOPIC_SHORT[weakest.id]}”.` : "."]),
         ),
       );
     } else if (this.topic === "all") {
       const best = readBest();
-      if (best !== null) parts.push(h("div", { class: "score-note" }, `best so far: ${best} of ${QUESTIONS.length}`));
+      if (best !== null) {
+        notes.push(h("div", { class: "score-note" }, "best so far: ", h("span", { class: "num" }, `${best} of ${QUESTIONS.length}`)));
+      }
     }
-    this.scoreBox.replaceChildren(...parts);
+    this.scoreLines.replaceChildren(...parts);
+    this.scoreNotes.replaceChildren(...notes);
     this.scoreBox.dataset.value = `${correct}/${answered}/${visible.length}`;
   }
 
