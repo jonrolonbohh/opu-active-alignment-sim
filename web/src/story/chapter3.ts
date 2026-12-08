@@ -10,7 +10,7 @@ import type { Phase } from "../trace.ts";
 import { arrayPowers } from "./chapter2.ts";
 import { FONTS } from "../theme.ts";
 import { Animator, button, C, drawing, ease, label, lerp, line, monoNumbers, readoutRow, reducedMotion, s, set, slider } from "./kit.ts";
-import { fillTo, travel } from "./moves.ts";
+import { fadeIn, fillTo, travel } from "./moves.ts";
 import { Playback } from "./playback.ts";
 import { HOLD_MS } from "./steps.ts";
 import type { Beat, BeatContext, Chapter } from "./story.ts";
@@ -44,7 +44,8 @@ const fog: Beat = {
   // step 3 — paragraph 3 — (picture complete) the cost of a reading is in the words
   // step 4 — paragraph 4 — (picture complete) the merit function is in the words
   // outro — the takeaway
-  // The map is never lifted during the build-up: that would give the game away.
+  // The build-up never lifts the fog itself (that would give the game away); the map keeps whatever
+  // look the reader left it in, so after "Lift the fog" a Replay builds up the lifted map.
   async show({ stage, controls, build }: BeatContext) {
     const landscapes = await loadLandscapes(SCENARIO);
     const land = landscapes.find((l) => l.view === "fine") ?? landscapes[0];
@@ -92,8 +93,6 @@ const fog: Beat = {
 
 /** One step of a replay's build-up. */
 interface ReplayStep {
-  /** Paragraph to light (default: the step's own position). */
-  paragraph?: number;
   hold?: number;
   /**
    * How the map looks from this step on: "hill" shows the hill the station cannot see, "station" only
@@ -279,7 +278,6 @@ async function replay({ stage, controls, animator, build, go }: BeatContext, opt
   options.steps.forEach((step, k) => {
     const hold = step.hold ?? HOLD_MS;
     build.step({
-      paragraph: step.paragraph,
       hold,
       reveal: [...(k === 0 ? [box] : []), ...(step.readings ? [caption, readouts.row] : [])],
       play: (a) => {
@@ -339,8 +337,8 @@ const hillClimb: Beat = {
   takeaway: "Hill climb: simple and dependable, but it takes the stairs.",
   // step 1 — paragraph 1 — what the station has: the dark square with one reading, at the start point;
   //                        the caption and the readings (light now …) appear
-  // step 2 — paragraph 2 — (nothing new: the halving shows in the run)
-  // step 3 — paragraph 3 — the fog lifts: the hill it never needs to know, with the cross at its peak
+  // step 2 — paragraph 2 — the fog lifts: the hill, with the cross at the top it gets near
+  // step 3 — paragraph 3 — (picture complete) never needing the hill's shape, and the staircase, show in the run
   // outro — the takeaway; the run starts as it begins and traces the staircase
   show: (context) =>
     replay(context, {
@@ -348,7 +346,7 @@ const hillClimb: Beat = {
       phases: ["fine", "polish"],
       view: "fine",
       fogged: false,
-      steps: [{ map: "station", readings: true }, {}, { map: "reader" }],
+      steps: [{ map: "station", readings: true }, { map: "reader" }, {}],
     }),
 };
 
@@ -439,14 +437,15 @@ const merit: Beat = {
   formula: "M = \\underbrace{\\text{mean}(H_{ii})}_{\\text{right place}} - \\underbrace{\\max_{i\\ne j}|H_{ij}|}_{\\text{worst leak}} - \\tfrac12\\underbrace{\\text{spread}(H_{ii})}_{\\text{unevenness}}",
   takeaway: "The merit function is where you tell the machine what *good* means. Total light is not always it.",
   // (Paragraph 2 of the original text is split in two, words unchanged: total power, then the sideways slide.)
-  // step 1 — paragraph 1 — the light in each of the 8 channels fills in, with the block aligned: eight
-  //                        numbers, and the search needs one
-  // step 2 — paragraph 2 — total power: the average of the eight bars rises out of them as its value
-  //                        (100.0 %), lands above the orange gauge, and the gauge fills
+  // step 1 — paragraph 1 — (nothing yet: only the empty frames) the words say a search climbs whatever number it is handed
+  // step 2 — paragraph 2 — total power: the light in each of the 8 channels fills in, with the block aligned;
+  //                        then their average rises out of the bars as the total's value (100.0 %, orange
+  //                        while it travels), lands above the orange gauge, and the gauge fills
   // step 3 — paragraph 3 — the shift slider slides the block one channel sideways (to the reader's 127 µm):
   //                        one channel goes dark while the total settles at 87.5 %
   // step 4 — paragraph 4 — weakest channel: the value of the darkest channel (0.0 %) rises out of it and
-  //                        lands above the green gauge, which fills to it; the verdict below appears
+  //                        lands above the green gauge (green while it travels), which fills to it; the
+  //                        verdict below appears
   // step 5 — paragraph 5 — (picture complete) matrix fidelity is in the words and the formula
   // outro — formula terms one by one, then the takeaway
   show({ stage, controls, build }: BeatContext) {
@@ -472,6 +471,7 @@ const merit: Beat = {
       const name = label(x + 35, top + height + 16, title, { "font-size": 12 });
       svg.append(fill, value, name);
       return {
+        color,
         parts: [fill, value, name],
         value,
         at: [x + 35, top - 14] as [number, number],
@@ -527,43 +527,47 @@ const merit: Beat = {
       shiftSlider.show(shiftAt);
       draw(shiftAt, roll, fills);
     };
+    /**
+     * Carry a gauge's value from `from` to its place, in the gauge's colour while it moves and back in
+     * its own colour when it lands (also when finished early). It stays unseen until it sets off.
+     */
+    const carry = (a: Animator, gauge: typeof total, from: [number, number], delay: number) => {
+      void travel(a, gauge.value, from, gauge.at, 900, delay);
+      void fadeIn(a, gauge.value, 400, { delay });
+      void fillTo(a, (t) => set(gauge.value, { fill: t >= 1 ? C.fg : gauge.color }), 0, 1, 900, delay);
+    };
     const middle = (barX(3) + barX(4) + 30) / 2;
+    build.step({ hold: 1600 });
     build.step({
-      hold: 1800,
-      reveal: [header, ...bars],
+      hold: 3000,
+      reveal: [header, ...bars, ...total.parts],
       play: (a) => {
-        demo(0, [0, 0, 0]); // start state: the block aligned, no light in the bars yet
+        demo(0, [0, 0, 0]); // start state: the block aligned, no light in the bars or the gauge yet
         void fillTo(a, (share) => demo(0, [share, 0, 0]), 0, 1, 800);
+        carry(a, total, [middle, top + 20], 900);
+        void fillTo(a, (share) => demo(0, [1, share, 0]), 0, 1, 600, 1700);
       },
     });
     build.step({
-      reveal: total.parts,
-      play: (a) => {
-        demo(0, [1, 0, 0]); // start state: the bars full, the gauge empty
-        void travel(a, total.value, [middle, top + 20], total.at, 900);
-        void fillTo(a, (share) => demo(0, [1, share, 0]), 0, 1, 600, 800);
-      },
-    });
-    build.step({
-      hold: 2800,
+      hold: 2600,
       play: (a) => {
         demo(0, [1, 1, 0]); // start state: aligned, total power shown
         void a.run(2400, (t) => demo(slideTo(t, 0, shift), [1, 1, 0]));
       },
     });
     build.step({
-      hold: 2400,
+      hold: 2200,
       reveal: [...worst.parts, readouts.row],
       play: (a) => {
         demo(shift, [1, 1, 0]); // start state: the reader's shift, the weakest-channel gauge empty
         const powers = arrayPowers(shift, roll);
         const darkest = powers.indexOf(Math.min(...powers));
         const from: [number, number] = [barX(darkest) + 15, top + height - height * Math.min(1, powers[darkest]) - 12];
-        void travel(a, worst.value, from, worst.at, 900);
+        carry(a, worst, from, 0);
         void fillTo(a, (share) => demo(shift, [1, 1, share]), 0, 1, 600, 800);
       },
     });
-    build.step({ hold: 1800 });
+    build.step({ hold: 1600 });
   },
 };
 
