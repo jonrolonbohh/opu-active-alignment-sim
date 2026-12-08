@@ -97,10 +97,11 @@ export function fadeIn(
  * Slide a tag from `from` to `to` (both in the picture's coordinates). The tag is drawn at
  * `to`, its resting place; it is shown starting at `from` and moving there. With `delay`, it
  * waits at `from` that long first (pair it with a `fadeIn` of the same delay to keep it unseen).
+ * An HTML element works too: give `from` and `to` in CSS pixels (e.g. from getBoundingClientRect).
  */
 export function travel(
   a: Animator,
-  tag: SVGElement,
+  tag: Styled,
   from: [number, number],
   to: [number, number],
   ms = 900,
