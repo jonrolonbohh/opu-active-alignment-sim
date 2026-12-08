@@ -31,10 +31,6 @@ export function setReadout(element: HTMLElement, value: number | string, text?: 
   element.textContent = text ?? String(value);
 }
 
-export function cssVar(name: string): string {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-}
-
 export const clamp = (value: number, low: number, high: number): number =>
   Math.min(high, Math.max(low, value));
 

@@ -533,7 +533,9 @@ const merit: Beat = {
      */
     const carry = (a: Animator, gauge: typeof total, from: [number, number], delay: number) => {
       void travel(a, gauge.value, from, gauge.at, 900, delay);
-      void fadeIn(a, gauge.value, 400, { delay });
+      // as long as the travel and after it: fadeIn clears `translate` when it ends, so a shorter fade
+      // would drop the tag to its resting place for one frame mid-flight
+      void fadeIn(a, gauge.value, 900, { delay });
       void fillTo(a, (t) => set(gauge.value, { fill: t >= 1 ? C.fg : gauge.color }), 0, 1, 900, delay);
     };
     const middle = (barX(3) + barX(4) + 30) / 2;

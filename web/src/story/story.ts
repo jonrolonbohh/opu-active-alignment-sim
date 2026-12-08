@@ -123,7 +123,9 @@ export class Story {
     url.searchParams.set("beat", String(beat + 1));
     history.replaceState(null, "", url);
     // Rendering replaces the chapter cards and the Back / Next row: keep the keyboard on the
-    // same button (by test id, else by its words), or on Next when that one is now disabled.
+    // same button (by test id, else by its words), or on Next when that one is now disabled or
+    // hidden (the new beat's frame Replay is still hidden here: its build-up has not started yet,
+    // and with reduced motion it stays hidden).
     const was = document.activeElement;
     const kept = was instanceof HTMLButtonElement && this.story.contains(was) ? { id: was.dataset.testid, text: was.textContent } : null;
     this.render();
@@ -131,7 +133,7 @@ export class Story {
     if (kept) {
       const buttons = [...this.story.querySelectorAll<HTMLButtonElement>("button")];
       const same = buttons.find((b) => (kept.id ? b.dataset.testid === kept.id : b.textContent === kept.text));
-      const target = same && !same.disabled ? same : buttons.find((b) => b.dataset.testid === "next");
+      const target = same && !same.disabled && !same.hidden ? same : buttons.find((b) => b.dataset.testid === "next");
       target?.focus({ preventScroll: true });
     }
   }
@@ -250,8 +252,15 @@ export class Story {
     }
     void Promise.resolve(shown).then(
       () => {
-        if (current()) build.start();
-        settled();
+        // If start() throws, still show the picture and the words (finished), then report it.
+        try {
+          if (current()) build.start();
+        } catch (error) {
+          if (current()) build.finish();
+          throw error;
+        } finally {
+          settled();
+        }
       },
       (error: unknown) => {
         if (current()) build.finish(); // never leave the words dimmed

@@ -11,6 +11,15 @@ export function elapsedSeconds(now: number, start: number): number {
   return Math.max(0, now - start) / 1000;
 }
 
+/**
+ * True when a slider from 0 to `max` in steps of `step` sits at its last stop. The last stop can
+ * fall short of `max` (a 36.34 s run with 0.1 s steps ends at 36.3), so `value >= max` would never
+ * be true; the small margin absorbs rounding in the stepped value.
+ */
+export function atLastStop(value: number, max: number, step: number): boolean {
+  return value > max - step + 1e-9;
+}
+
 /** Decides which step of a recorded run to show at a given moment. */
 export class Playback {
   readonly count: number;

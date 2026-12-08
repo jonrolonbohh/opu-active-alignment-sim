@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { Playback, elapsedSeconds } from "../src/story/playback.ts";
+import { Playback, atLastStop, elapsedSeconds } from "../src/story/playback.ts";
 
 test("a frame stamped before the start counts as time zero, not negative time", () => {
   // browsers can hand the first animation frame a timestamp slightly older than
@@ -64,4 +64,20 @@ test("a run with a single step is finished straight away and never crashes", () 
   assert.equal(playback.finished, true);
   playback.toggle();
   assert.equal(playback.tick(3), 0);
+});
+
+// Chapter 4's "final check" shows at the time slider's last stop, which falls short of the run's end.
+test("the last stop of a slider whose maximum is not a whole number of steps", () => {
+  const end = 36.34; // chapter 4's run: the slider (0.1 s steps) stops at 36.3
+  const input = (v) => Number((Math.round(v / 0.1) * 0.1).toFixed(10)); // a stepped value, as a range input gives it
+  assert.equal(atLastStop(input(36.3), end, 0.1), true);
+  assert.equal(atLastStop(36.3, end, 0.1), true);
+  assert.equal(atLastStop(end, end, 0.1), true);
+  assert.equal(atLastStop(36.2, end, 0.1), false);
+  assert.equal(atLastStop(0, end, 0.1), false);
+});
+test("a maximum that is a whole number of steps: only the maximum itself", () => {
+  assert.equal(atLastStop(10, 10, 0.1), true);
+  assert.equal(atLastStop(9.9, 10, 0.1), false);
+  assert.equal(atLastStop(0.1 * 99, 10, 0.1), false); // 9.900000000000002
 });

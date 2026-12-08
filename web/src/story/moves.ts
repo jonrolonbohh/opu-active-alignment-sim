@@ -68,7 +68,8 @@ function delayed(a: Animator, ms: number, delay: number, paint: (t: number) => v
 
 /**
  * Fade an element in, optionally sliding it from an offset (dx, dy) to its place; with `delay`,
- * it stays invisible that long first.
+ * it stays invisible that long first. It fades up to the element's resting opacity (its SVG
+ * `opacity` attribute, else 1), never past it.
  */
 export function fadeIn(
   a: Animator,
@@ -78,6 +79,10 @@ export function fadeIn(
 ): Promise<void> {
   const dx = options.dx ?? 0;
   const dy = options.dy ?? 0;
+  // An inline style beats the `opacity` attribute, so fading to 1 would paint a pale shading
+  // (opacity="0.09") solid and then snap it back when the inline style is removed at the end.
+  const attr = el.getAttribute("opacity");
+  const rest = attr === null || attr.trim() === "" || !Number.isFinite(Number(attr)) ? 1 : Number(attr);
   const paint = (t: number) => {
     if (t >= 1) {
       for (const name of ["opacity", "translate", "transition"]) el.style.removeProperty(name);
@@ -87,7 +92,7 @@ export function fadeIn(
     moving(el, true);
     const p = ease(t);
     el.style.transition = "none"; // this move draws every frame itself
-    el.style.opacity = String(p);
+    el.style.opacity = String(p * rest);
     if (dx || dy) el.style.translate = `${dx * (1 - p)}px ${dy * (1 - p)}px`;
   };
   return delayed(a, ms, options.delay ?? 0, paint);

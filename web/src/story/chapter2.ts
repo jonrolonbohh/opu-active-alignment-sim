@@ -682,9 +682,10 @@ const manyChannels: Beat = {
     const legend = label(W / 2, 22, "orange dots: fibres (one rigid block)      blue rings: waveguides on the chip", { "font-size": 12 });
     const note = label(W / 2, 318, "up-and-down motion is drawn larger than life so the seesaw is visible", { "font-size": 11 });
     svg.append(legend, note);
-    // the total of the eight gauges (blue, like the gauges it adds up), resting between the fibres and the gauges
+    // the total of the eight gauges, resting between the fibres and the gauges; orange, because it is
+    // a reading of light (as the same total in chapter 3 beat 7)
     const totalAt: [number, number] = [W / 2, barTop - 19];
-    const totalTag = numberTag(totalAt[0], totalAt[1], "total power 100.0 %", C.blue);
+    const totalTag = numberTag(totalAt[0], totalAt[1], "total power 100.0 %", C.orange);
     svg.append(totalTag);
     monoNumbers(svg);
     stage.append(svg);

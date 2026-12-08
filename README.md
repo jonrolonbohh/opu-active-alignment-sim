@@ -141,7 +141,7 @@ The first command exports the preset runs and builds the package's wheel into `w
 - **Quiz** — 29 questions with explanations and links back to the step that teaches each one,
   plus "say it out loud" prompts. A printable copy is in [docs/quiz.md](docs/quiz.md).
 
-![Story mode: sliding a fibre sideways and watching the coupled light fall](docs/media/story.jpg)
+![Story mode: one beam of light dimmed by one pixel, with sliders for the input brightness and the pixel's weight](docs/media/story.jpg)
 
 ## How the code is organised
 

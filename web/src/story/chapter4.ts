@@ -11,6 +11,7 @@ import { Animator, arrow, button, C, curve, drawing, ease, label, lerp, line, mo
 import type { PlotFrame } from "./kit.ts";
 import { drawOn, fadeIn, fillTo, numberTag, tagWidth, travel } from "./moves.ts";
 import type { Step } from "./buildup.ts";
+import { atLastStop } from "./playback.ts";
 import { HOLD_MS } from "./steps.ts";
 import type { Beat, BeatContext, Chapter } from "./story.ts";
 
@@ -175,6 +176,8 @@ function cureSeries(trace: Trace, axis: number): CureSeries {
 
 /** How long the run takes to play the whole cure. */
 const RUN_MS = 9000;
+/** The time slider's step, in seconds. */
+const TIME_STEP = 0.1;
 
 /** What the cure plot hands its build-up: the parts to reveal, and where things sit at time 0. */
 interface CureScene {
@@ -205,7 +208,9 @@ interface CureScene {
  * wait). The frame's Replay stops that build-up's animator, so the loop holds on its very next frame,
  * and the new build-up's first step puts the slider back at 0 with the run stopped; a stopped
  * animator's wait never resolves, so an old build-up can never start the run again, and there is only
- * ever one loop. The beat's own Replay restarts the run only. Leaving the beat stops the loop.
+ * ever one loop. The beat's own Replay restarts the run only. The reader's use of the time slider
+ * stops the run, so they can hold any moment; the beat's own Replay starts it again. Leaving the beat
+ * stops the loop.
  */
 async function curePlot(
   context: BeatContext,
@@ -317,12 +322,28 @@ async function curePlot(
       items.push([`${prefix}position`, `${run.position[count - 1] >= 0 ? "+" : ""}${run.position[count - 1].toFixed(2)} µm`]);
       items.push([`${prefix}light`, percent(run.light[count - 1])]);
     });
-    if (seconds >= end - 0.01) {
+    // at the slider's last stop (36.3 s for a 36.34 s run with 0.1 s steps): `end` itself is never reached
+    if (atLastStop(seconds, end, TIME_STEP)) {
       items.push(["final check", withOffset ? `no offset ${plain.summary.verdict.pass ? "PASS" : "FAIL"} · with offset ${compensated.summary.verdict.pass ? "PASS" : "FAIL"}` : plain.summary.verdict.pass ? "PASS" : "FAIL"]);
     }
     readouts.set(items);
   };
-  const time = slider({ label: "time", min: 0, max: end, step: 0.1, value: 0, format: (v) => `${v.toFixed(1)} s`, onInput: update, testid: "slider-x" });
+  // The reader's use of the slider stops the run, and their value wins (see `taken` below).
+  const time = slider({
+    label: "time", min: 0, max: end, step: TIME_STEP, value: 0, format: (v) => `${v.toFixed(1)} s`, testid: "slider-x",
+    onInput: (v) => {
+      running = false;
+      taken = true;
+      const value = pending ?? v;
+      pending = null;
+      seek(value);
+    },
+  });
+  /** The run's own writes: move the thumb and redraw, without counting as the reader's input. */
+  const seek = (v: number) => {
+    time.show(v);
+    update(time.value);
+  };
 
   // --- the run, and its hand-over from the build-up (see above) ---
   let owner: Animator | null = null;
@@ -331,28 +352,51 @@ async function curePlot(
   let now = 0; // the loop's clock, in seconds
   let startedAt = 0;
   let running = false;
+  /**
+   * The reader holds the slider. Their first touch of it during the build-up both finishes the
+   * build-up (which hands the run over) and is their input, and the run must not snap the slider
+   * back to 0 under their finger. The browser has already moved the thumb when `input` fires, but
+   * finishing the build-up may write the slider (the first step's start state, the run's start)
+   * before the slider's own handler reads it. So `pending` keeps the reader's value, read before
+   * the build-up's own listener on `controls` (registered here, earlier than the build-up's, so
+   * it runs first), and `taken` (reset by the first step) tells `begin` not to start the run,
+   * whether the run's start comes before or after the slider's handler. A mouse press or an arrow
+   * key finishes the build-up before the value changes, so the run starts and the `input` that
+   * follows stops it.
+   */
+  let pending: number | null = null;
+  let taken = false;
+  const timeInput = time.row.querySelector("input");
+  controls.addEventListener("input", (event) => {
+    if (timeInput && event.target === timeInput) pending = Number(timeInput.value);
+  }, { capture: true });
   animator.loop((seconds) => {
     now = seconds;
     if (!running || owner === null || !owner.active) return; // held: a build-up is introducing the scene
     const t = Math.min(1, ((seconds - startedAt) * 1000) / RUN_MS);
-    time.set(t * end);
+    seek(t * end);
     if (t >= 1) running = false;
   });
   /** Play the run from its beginning; with reduced motion there is no animation: show its end. */
   const play = () => {
     running = false;
     if (reducedMotion()) {
-      time.set(end);
+      seek(end);
       return;
     }
     startedAt = now;
     running = true;
-    time.set(0);
+    seek(0);
   };
-  /** Start the run, once per build-up (`a` is that build-up's animator). */
+  /** Start the run, once per build-up (`a` is that build-up's animator), unless the reader holds the slider. */
   const begin = (a: Animator) => {
     if (owner === a || !a.active) return;
     owner = a;
+    if (pending !== null || taken) {
+      taken = true;
+      seek(pending ?? time.value);
+      return;
+    }
     play();
   };
   /**
@@ -388,10 +432,11 @@ async function curePlot(
       hold,
       play: (a) => {
         if (k === 0) {
-          // start state: the run stopped and held, the slider at 0
+          // start state: the run stopped and held, the slider at 0 and back in the run's hands
           owner = null;
           running = false;
-          time.set(0);
+          taken = false;
+          seek(0);
         }
         const result = step.play?.(a);
         if (k === last) {

@@ -1,11 +1,11 @@
 // The story's "build-up": a beat's picture appears in steps, in time with its words.
 // A beat declares its steps; this runs the timing, lights the paragraph that explains each
-// step, shows the formula and takeaway last, and offers Replay. Touching a control, or
+// step, shows the formula and takeaway last, and offers Replay. Using a control, or
 // reduced motion, jumps straight to the finished picture.
 
 import { Animator, reducedMotion } from "./kit.ts";
 import { MOVING, settle } from "./moves.ts";
-import { HOLD_MS, stepStarts } from "./steps.ts";
+import { finishesBuildUp, HOLD_MS, stepStarts, TRIGGER_EVENTS } from "./steps.ts";
 
 export interface Step {
   /** Hidden until this step starts. */
@@ -42,7 +42,6 @@ const INSTANT = "bu-instant";
 const SHOW_MS = 600;
 const TERM_GAP_MS = 120;
 const TAKEAWAY_GAP_MS = 500;
-const TRIGGER_EVENTS = ["input", "change", "pointerdown", "keydown"] as const;
 
 export class BuildUp {
   private parts: BuildUpParts;
@@ -55,7 +54,9 @@ export class BuildUp {
   private instantTimer = 0;
   private listening = false;
   private current: "idle" | "playing" | "done" = "idle";
-  private onTrigger = (): void => this.finish();
+  private onTrigger = (event: Event): void => {
+    if (finishesBuildUp(event as Event & { pointerType?: string; key?: string })) this.finish();
+  };
 
   constructor(parts: BuildUpParts) {
     this.parts = parts;
@@ -250,7 +251,13 @@ export class BuildUp {
     return [this.parts.textBox, ...this.parts.triggers];
   }
 
-  /** While playing, the first touch of a control ends the build-up before the control reacts. */
+  /**
+   * While playing, the first use of a control ends the build-up before the control reacts: the
+   * listeners sit on the picture and its controls in the capture phase, so they run before the
+   * control's own handler. Using means a mouse press, a click or tap, a slider's `input` /
+   * `change`, or a key other than Tab and the bare modifiers. A touch `pointerdown` alone does
+   * not count, since it may be the start of a scroll (see `finishesBuildUp` in steps.ts).
+   */
   private listen(on: boolean): void {
     if (on === this.listening) return;
     this.listening = on;

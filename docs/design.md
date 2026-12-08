@@ -104,7 +104,7 @@ Mermaid class diagram and a "read in this order" list.
   segmented button group, a stacked option list with colour dots, a drop-down picker (opens with
   Enter, Space or the up / down arrows, moves with them, closes with Escape and hands the keyboard
   back to its button), an on/off switch that is a checkbox underneath, a slider with a filled
-  track, buttons, icon buttons and number boxes. Hover and press change colour only; every one
+  track, buttons and icon buttons. Hover and press change colour only; every one
   shows the blue focus ring when reached by keyboard, and taps are at least 40 px tall on a phone.
   When a choice rebuilds the Lab's setup card, the keyboard stays on the same control.
 - **Lab timeline:** the step bar under the Play button is a real slider laid over a strip painted
