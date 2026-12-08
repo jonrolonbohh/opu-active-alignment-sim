@@ -30,9 +30,10 @@ const moving = (el: Element, on: boolean): void => {
  * Supported: solid strokes, with any line cap (the dash is pushed one stroke width past the
  * start, so a round or square cap shows no dot before the pen moves), and shapes with a
  * `pathLength` attribute. Limit: a dashed stroke (`stroke-dasharray` set by the beat) is drawn
- * solid while it moves and gets its dashes back when the move ends.
+ * solid while it moves and gets its dashes back when the move ends. With `delay`, the shape stays
+ * undrawn that long first (see `delayed`).
  */
-export function drawOn(a: Animator, shape: SVGGeometryElement, ms = 900): Promise<void> {
+export function drawOn(a: Animator, shape: SVGGeometryElement, ms = 900, delay = 0): Promise<void> {
   // dash lengths are measured in pathLength units when the shape declares one
   const declared = Number(shape.getAttribute("pathLength"));
   const length = declared > 0 ? declared : shape.getTotalLength();
@@ -50,14 +51,33 @@ export function drawOn(a: Animator, shape: SVGGeometryElement, ms = 900): Promis
       shape.style.strokeDashoffset = String((length + cap) * (1 - ease(t)));
     }
   };
-  paint(0);
-  return a.run(ms, paint);
+  return delayed(a, ms, delay, paint);
 }
 
-/** Fade an element in, optionally sliding it from an offset (dx, dy) to its place. */
-export function fadeIn(a: Animator, el: Styled, ms = 500, from: { dx?: number; dy?: number } = {}): Promise<void> {
-  const dx = from.dx ?? 0;
-  const dy = from.dy ?? 0;
+/**
+ * Run `paint` over `ms` after holding its first frame for `delay` ms, as one timed run, so
+ * finish() still completes it at once (a separate wait would leave it for a later microtask).
+ * Lets one step start its moves one after another without awaiting between them.
+ */
+function delayed(a: Animator, ms: number, delay: number, paint: (t: number) => void): Promise<void> {
+  paint(0);
+  if (delay <= 0) return a.run(ms, paint);
+  const total = delay + ms;
+  return a.run(total, (t) => paint(t >= 1 ? 1 : Math.max(0, (t * total - delay) / ms)));
+}
+
+/**
+ * Fade an element in, optionally sliding it from an offset (dx, dy) to its place; with `delay`,
+ * it stays invisible that long first.
+ */
+export function fadeIn(
+  a: Animator,
+  el: Styled,
+  ms = 500,
+  options: { dx?: number; dy?: number; delay?: number } = {},
+): Promise<void> {
+  const dx = options.dx ?? 0;
+  const dy = options.dy ?? 0;
   const paint = (t: number) => {
     if (t >= 1) {
       for (const name of ["opacity", "translate", "transition"]) el.style.removeProperty(name);
@@ -70,8 +90,7 @@ export function fadeIn(a: Animator, el: Styled, ms = 500, from: { dx?: number; d
     el.style.opacity = String(p);
     if (dx || dy) el.style.translate = `${dx * (1 - p)}px ${dy * (1 - p)}px`;
   };
-  paint(0);
-  return a.run(ms, paint);
+  return delayed(a, ms, options.delay ?? 0, paint);
 }
 
 /**
