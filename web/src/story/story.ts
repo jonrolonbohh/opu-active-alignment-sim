@@ -6,6 +6,7 @@ import { chapter1 } from "./chapter1.ts";
 import { chapter2 } from "./chapter2.ts";
 import { chapter3 } from "./chapter3.ts";
 import { chapter4 } from "./chapter4.ts";
+import { iconBtn } from "../ui/controls.ts";
 import { Animator, button, rich, tex } from "./kit.ts";
 
 export type Mode = "story" | "lab" | "quiz";
@@ -45,8 +46,8 @@ export class Story {
   private beat = 0;
   private animator = new Animator();
   private cleanups: (() => void)[] = [];
-  private nav = h("nav", { class: "story-nav", "aria-label": "Chapters" });
-  private body = h("div");
+  private nav = h("nav", { class: "story-chapters", "aria-label": "Chapters" });
+  private story = h("div", { class: "story" });
   private index: DataIndex;
   private goTo: (mode: Mode) => void;
   private onKey = (event: KeyboardEvent): void => {
@@ -63,7 +64,7 @@ export class Story {
     const beat = Number(params.get("beat") ?? "1") - 1;
     this.chapter = Number.isInteger(chapter) && CHAPTERS[chapter] ? chapter : 0;
     this.beat = Number.isInteger(beat) && CHAPTERS[this.chapter].beats[beat] ? beat : 0;
-    root.append(h("div", { class: "story" }, this.nav, this.body));
+    root.append(this.story);
     document.addEventListener("keydown", this.onKey);
     this.render();
   }
@@ -127,11 +128,20 @@ export class Story {
 
     clear(this.nav);
     CHAPTERS.forEach((item, number) => {
+      const current = number === this.chapter;
+      const cardDots = h("span", { class: "chapter-dots", "aria-hidden": "true" });
+      item.beats.forEach((_, dot) => cardDots.append(h("i", { "data-on": String(current && dot === this.beat) })));
       const entry = h(
         "button",
-        { "aria-current": String(number === this.chapter), "data-testid": `chapter-${number + 1}` },
-        `${number + 1}. ${item.title}`,
-        h("small", {}, item.subtitle),
+        { type: "button", class: "chapter-card", "aria-current": String(current), "data-testid": `chapter-${number + 1}` },
+        h("span", { class: "chapter-num" }, String(number + 1).padStart(2, "0")),
+        h(
+          "span",
+          { class: "chapter-label" },
+          h("span", { class: "chapter-title" }, item.title),
+          h("span", { class: "chapter-sub" }, item.subtitle),
+          cardDots,
+        ),
       );
       entry.addEventListener("click", () => this.show(number, 0));
       this.nav.append(entry);
@@ -166,8 +176,19 @@ export class Story {
       h("span", { class: "hint" }, `Chapter ${this.chapter + 1} of ${CHAPTERS.length} · step ${this.beat + 1} of ${chapter.beats.length} · ← → keys work too`),
     );
 
-    clear(this.body);
-    this.body.append(stage, controls, textBox, navRow);
+    const replay = iconBtn("replay", "Replay", () => {});
+    replay.classList.add("replay");
+    replay.dataset.testid = "replay";
+    replay.hidden = true;
+    const split = h(
+      "div",
+      { class: "story-split" },
+      h("section", { class: "story-figure", "aria-label": "Picture" }, h("div", { class: "stage-frame" }, stage, replay), controls),
+      textBox,
+    );
+
+    // The chapter cards stay put; only the picture, the words and the bottom row are replaced.
+    this.story.replaceChildren(this.nav, split, navRow);
     const context: BeatContext = {
       index: this.index,
       stage,
