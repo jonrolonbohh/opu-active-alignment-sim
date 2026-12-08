@@ -1,5 +1,6 @@
 // Small heat maps of weight matrices: what was programmed versus what the light experienced.
 
+import { HEAT_RAMP, mix, THEME } from "../theme.ts";
 import { CanvasChart, rampColor, theme } from "./base.ts";
 
 export interface MatrixPanel {
@@ -53,7 +54,7 @@ export class MatrixView extends CanvasChart {
         for (let c = 0; c < n; c++) {
           const t = Math.min(1, Math.abs(panel.values[r][c]) / max);
           if (panel.error) {
-            ctx.fillStyle = `rgb(${14 + 226 * t},${24 + 114 * t * 0.9},${33 + 105 * t * 0.9})`;
+            ctx.fillStyle = mix(HEAT_RAMP[0], THEME.red, t);
           } else {
             const [red, green, blue] = rampColor(t);
             ctx.fillStyle = `rgb(${red},${green},${blue})`;

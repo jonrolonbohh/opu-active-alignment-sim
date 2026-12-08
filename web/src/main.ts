@@ -9,6 +9,7 @@ import { clear, h } from "./dom.ts";
 import { Lab } from "./lab.ts";
 import { Quiz } from "./quiz.ts";
 import { Story } from "./story/story.ts";
+import { applyTheme, THEME } from "./theme.ts";
 
 type Mode = "story" | "lab" | "quiz";
 const MODES: { id: Mode; label: string }[] = [
@@ -44,9 +45,9 @@ window.addEventListener("error", (event) => hook.errors.push(String(event.messag
 window.addEventListener("unhandledrejection", (event) => hook.errors.push(String(event.reason)));
 
 const LOGO =
-  '<svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#162430"/>' +
-  '<path d="M4 22c5 0 6-12 12-12s7 12 12 12" fill="none" stroke="#79bfe1" stroke-width="2.4" stroke-linecap="round"/>' +
-  '<circle cx="16" cy="10" r="2.6" fill="#e7ad78"/></svg>';
+  '<svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="' + THEME.panel + '"/>' +
+  '<path d="M4 22c5 0 6-12 12-12s7 12 12 12" fill="none" stroke="' + THEME.blue + '" stroke-width="2.4" stroke-linecap="round"/>' +
+  '<circle cx="16" cy="10" r="2.6" fill="' + THEME.orange + '"/></svg>';
 
 function start(index: DataIndex): void {
   const app = document.querySelector<HTMLElement>("#app");
@@ -110,6 +111,7 @@ function start(index: DataIndex): void {
   hook.ready = true;
 }
 
+applyTheme(document.documentElement);
 loadIndex()
   .then(start)
   .catch((error: unknown) => {

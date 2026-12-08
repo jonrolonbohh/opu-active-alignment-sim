@@ -113,7 +113,7 @@ export class ConvergenceChart extends CanvasChart {
         ctx.fillText(row === 0 ? `${series.name} (this run)` : series.name, pad.left + plotW - 8, y);
       });
     }
-    ctx.fillStyle = "#ffffff";
+    ctx.fillStyle = colors.fg;
     ctx.beginPath();
     ctx.arc(sx(main.x[last]), sy(main.y[last]), 3.5, 0, 2 * Math.PI);
     ctx.fill();

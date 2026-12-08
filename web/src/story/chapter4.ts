@@ -4,9 +4,10 @@ import { MatrixView } from "../charts/matrix.ts";
 import { PHASE_COLORS } from "../charts/base.ts";
 import { loadTrace, traceId } from "../data.ts";
 import { h } from "../dom.ts";
+import { mix, SCENE } from "../theme.ts";
 import { lateralCoupling, SMF28 } from "../physics/coupling.ts";
 import type { StepEvent, Trace } from "../trace.ts";
-import { arrow, button, C, curve, drawing, label, lerp, line, pathData, plotFrame, readoutRow, s, set, slider } from "./kit.ts";
+import { arrow, button, C, curve, drawing, label, line, pathData, plotFrame, readoutRow, s, set, slider } from "./kit.ts";
 import type { PlotFrame } from "./kit.ts";
 import type { Beat, BeatContext, Chapter } from "./story.ts";
 
@@ -33,10 +34,10 @@ const shrink: Beat = {
   show({ stage, controls }: BeatContext) {
     const svg = drawing(W, 320, "Cross-section of a part on a bead of glue that is thicker on one side");
     const scale = 22; // pixels per micron of part motion (hugely magnified)
-    svg.append(s("rect", { x: 60, y: 250, width: 640, height: 50, fill: "#24384a", stroke: C.blue }));
+    svg.append(s("rect", { x: 60, y: 250, width: 640, height: 50, fill: SCENE.chip, stroke: C.blue }));
     svg.append(label(380, 276, "base (fixed)", { "font-size": 13 }));
     const glue = s("path", { stroke: "none", opacity: 0.9 });
-    const part = s("rect", { width: 300, height: 110, fill: "#1d3140", stroke: C.blue, "stroke-width": 1.5, rx: 3 });
+    const part = s("rect", { width: 300, height: 110, fill: mix(C.panel, C.blue, 0.2), stroke: C.blue, "stroke-width": 1.5, rx: 3 });
     const partLabel = label(0, 0, "the part", { fill: C.fg });
     const target = line(380, 60, 380, 250, { stroke: C.green, "stroke-dasharray": "5 4" });
     const centre = line(0, 70, 0, 240, { stroke: C.orange, "stroke-width": 2 });
@@ -63,7 +64,7 @@ const shrink: Beat = {
       // glue: a layer under the part, a big fillet on the left and a small one on the right
       set(glue, {
         d: `M${x - 86},250 Q${x - 20},${250 - 8} ${x},${bottom - 46} L${x},${bottom} L${x + 300},${bottom} L${x + 300},${bottom - 18} Q${x + 312},250 ${x + 336},250 Z`,
-        fill: `rgb(${Math.round(lerp(233, 217, cure))},${Math.round(lerp(196, 226, cure))},${Math.round(lerp(106, 232, cure))})`,
+        fill: mix(SCENE.glueWet, SCENE.glueCured, cure),
       });
       pullBig.replaceChildren(arrow(x - 10, bottom - 24, x - 10 - 18 - 60 * cure, bottom - 24, C.red, 3));
       pullSmall.replaceChildren(arrow(x + 310, bottom - 10, x + 310 + 8 + 16 * cure, bottom - 10, C.red, 2));

@@ -3,25 +3,13 @@
 import katex from "katex";
 
 import { h } from "../dom.ts";
+import { THEME } from "../theme.ts";
 import { elapsedSeconds } from "./playback.ts";
 
 const NS = "http://www.w3.org/2000/svg";
 type SvgAttrs = Record<string, string | number | undefined>;
 
-export const C = {
-  fg: "#edf3f7",
-  muted: "#bccbd6",
-  faint: "#8499a8",
-  border: "#33495a",
-  panel: "#162430",
-  bg: "#0c141b",
-  blue: "#79bfe1",
-  orange: "#e7ad78",
-  green: "#a1c999",
-  violet: "#c9a8e8",
-  red: "#f08a8a",
-  yellow: "#f0d98a",
-};
+export const C: Record<keyof typeof THEME, string> = THEME;
 
 /** Create an SVG element. */
 export function s<K extends keyof SVGElementTagNameMap>(

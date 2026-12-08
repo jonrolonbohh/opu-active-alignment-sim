@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
 import { h } from "../dom.ts";
+import { hexNumber, rgb, SCENE } from "../theme.ts";
 import type { StepEvent, Trace } from "../trace.ts";
 import { Microscope } from "./microscope.ts";
 import { disposeTree, PALETTE } from "./parts.ts";
@@ -53,11 +54,11 @@ export class Scene3D {
     container.append(this.labelLayer, this.note, inset);
     this.microscope = new Microscope(inset);
 
-    this.scene.add(new THREE.HemisphereLight(0xdfeeff, 0x1a2530, 1.15));
-    const key = new THREE.DirectionalLight(0xffffff, 1.6);
+    this.scene.add(new THREE.HemisphereLight(hexNumber(SCENE.skyLight), hexNumber(SCENE.groundLight), 1.15));
+    const key = new THREE.DirectionalLight(hexNumber(SCENE.keyLight), 1.6);
     key.position.set(-12, 22, 14);
     this.scene.add(key);
-    const fill = new THREE.DirectionalLight(0x9fc6ff, 0.5);
+    const fill = new THREE.DirectionalLight(hexNumber(SCENE.fillLight), 0.5);
     fill.position.set(16, 8, -10);
     this.scene.add(fill);
 
@@ -115,7 +116,7 @@ export class Scene3D {
     const height = gl.drawingBufferHeight;
     const pixels = new Uint8Array(width * height * 4);
     gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-    const background = [(PALETTE.background >> 16) & 255, (PALETTE.background >> 8) & 255, PALETTE.background & 255];
+    const background = rgb(SCENE.background);
     let drawn = 0;
     let sampled = 0;
     for (let offset = 0; offset < pixels.length; offset += 4 * 7) {

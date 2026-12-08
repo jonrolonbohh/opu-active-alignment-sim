@@ -96,7 +96,7 @@ export abstract class Rig {
       new THREE.Color(PALETTE.glueCured),
       conversion,
     );
-    this.glueMaterial.emissive.set(curing ? PALETTE.uv : 0x000000);
+    this.glueMaterial.emissive.set(curing ? PALETTE.uv : PALETTE.none);
     this.glueMaterial.emissiveIntensity = curing ? 0.45 : 0;
     this.glueMaterial.opacity = bonded ? 0.9 : 0.7;
     this.showLight(event);
@@ -139,7 +139,7 @@ export class FiberArrayRig extends Rig {
     const pitch = 1.27; // 127 um between fibres; one scene unit is 100 um
     const xs = Array.from({ length: 8 }, (_, i) => (i - 3.5) * pitch);
     const table = box([44, 0.6, 40], [4, -4.1, 4], solid(PALETTE.table, { roughness: 0.9 }));
-    const submount = box([16, 1.5, 24], [0, -3.05, 0], solid(0x2c3e4d));
+    const submount = box([16, 1.5, 24], [0, -3.05, 0], solid(PALETTE.submount));
     const chip = box([14, 2.7, 12], [0, -0.95, -6], solid(PALETTE.chip, { roughness: 0.35, metalness: 0.3 }));
     this.group.add(table, submount, chip);
 
@@ -147,7 +147,7 @@ export class FiberArrayRig extends Rig {
       const material = glow(PALETTE.light, 0.08);
       this.waveguides.push(material);
       this.group.add(box([0.16, 0.03, 9], [x, 0.42, -4.5], material));
-      this.group.add(box([0.7, 0.05, 0.9], [x, 0.43, -9.6], solid(0x53677a, { metalness: 0.6 })));
+      this.group.add(box([0.7, 0.05, 0.9], [x, 0.43, -9.6], solid(PALETTE.pad, { metalness: 0.6 })));
       const spot = glow(PALETTE.light, 0);
       this.facetSpots.push(spot);
       const disc = new THREE.Mesh(new THREE.CircleGeometry(0.34, 20), spot);
@@ -158,7 +158,7 @@ export class FiberArrayRig extends Rig {
     // the part: glass block with eight fibres in V-grooves
     const glass = solid(PALETTE.glass, { transparent: true, opacity: 0.28, roughness: 0.15 });
     this.part.add(box([12, 3, 8], [0, -0.1, 5], glass));
-    const cladding = solid(0xdfe9ef, { transparent: true, opacity: 0.55 });
+    const cladding = solid(PALETTE.cladding, { transparent: true, opacity: 0.55 });
     const jacket = solid(PALETTE.fibre, { roughness: 0.7 });
     for (const x of xs) {
       this.part.add(rod(new THREE.Vector3(x, 0, 1), new THREE.Vector3(x, 0, 9), 0.42, cladding));
@@ -241,16 +241,16 @@ export class MetasurfaceRig extends Rig {
     const largest = Math.max(...weights.flat());
 
     const table = box([44, 0.6, 40], [4, -4.1, 2], solid(PALETTE.table, { roughness: 0.9 }));
-    const housing = box([20, 1.8, 20], [0, -2.9, 0], solid(0x2c3e4d));
+    const housing = box([20, 1.8, 20], [0, -2.9, 0], solid(PALETTE.submount));
     this.group.add(table, housing);
 
     // the part: die on a small carrier
-    this.part.add(box([15, 0.6, 15], [0, -0.9, 0], solid(0x394b5a, { metalness: 0.4 })));
+    this.part.add(box([15, 0.6, 15], [0, -0.9, 0], solid(PALETTE.mountPlate, { metalness: 0.4 })));
     this.part.add(box([11, 0.6, 11], [0, -0.3, 0], solid(PALETTE.chip, { roughness: 0.3, metalness: 0.4 })));
     for (let row = 0; row < n; row++) {
       for (let column = 0; column < n; column++) {
         const level = weights[row][column] / largest;
-        const colour = new THREE.Color(0x16222c).lerp(new THREE.Color(PALETTE.blue), 0.15 + 0.85 * level);
+        const colour = new THREE.Color(PALETTE.pixelOff).lerp(new THREE.Color(PALETTE.blue), 0.15 + 0.85 * level);
         const pixel = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), new THREE.MeshBasicMaterial({ color: colour }));
         pixel.rotation.x = -Math.PI / 2;
         pixel.position.set(coordinate(column), 0.01, coordinate(row));
@@ -262,8 +262,8 @@ export class MetasurfaceRig extends Rig {
     const steel = solid(PALETTE.metal, { metalness: 0.6, roughness: 0.35 });
     const source = new THREE.Vector3(-9, 12, 0);
     const sink = new THREE.Vector3(9, 12, 0);
-    this.group.add(box([4, 2.2, 6], [-10.2, 13, 0], solid(0x2f4658, { metalness: 0.3 })));
-    this.group.add(box([4, 2.2, 6], [10.2, 13, 0], solid(0x2f4658, { metalness: 0.3 })));
+    this.group.add(box([4, 2.2, 6], [-10.2, 13, 0], solid(PALETTE.bracket, { metalness: 0.3 })));
+    this.group.add(box([4, 2.2, 6], [10.2, 13, 0], solid(PALETTE.bracket, { metalness: 0.3 })));
     const incoming: number[] = [];
     const leaving: number[] = [];
     const spotMaterial = new THREE.MeshBasicMaterial({

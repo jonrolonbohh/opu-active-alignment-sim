@@ -3,20 +3,30 @@
 
 import * as THREE from "three";
 
+import { hexNumber, SCENE } from "../theme.ts";
+
 export const PALETTE = {
-  background: 0x0c141b,
-  table: 0x1b2a36,
-  metal: 0x8a99a6,
-  darkMetal: 0x47525c,
-  chip: 0x24384a,
-  glass: 0xbfe3f5,
-  fibre: 0xe7ad78,
-  light: 0xffb86b,
-  blue: 0x79bfe1,
-  green: 0xa1c999,
-  uv: 0xb48cf2,
-  glueWet: 0xe9c46a,
-  glueCured: 0xd9e2e8,
+  background: hexNumber(SCENE.background),
+  table: hexNumber(SCENE.table),
+  metal: hexNumber(SCENE.metal),
+  darkMetal: hexNumber(SCENE.darkMetal),
+  chip: hexNumber(SCENE.chip),
+  glass: hexNumber(SCENE.glass),
+  fibre: hexNumber(SCENE.fibre),
+  light: hexNumber(SCENE.light),
+  blue: hexNumber(SCENE.blue),
+  green: hexNumber(SCENE.green),
+  uv: hexNumber(SCENE.uv),
+  glueWet: hexNumber(SCENE.glueWet),
+  glueCured: hexNumber(SCENE.glueCured),
+  submount: hexNumber(SCENE.submount),
+  mountPlate: hexNumber(SCENE.mountPlate),
+  bracket: hexNumber(SCENE.bracket),
+  pad: hexNumber(SCENE.pad),
+  leg: hexNumber(SCENE.leg),
+  cladding: hexNumber(SCENE.cladding),
+  pixelOff: hexNumber(SCENE.pixelOff),
+  none: hexNumber(SCENE.none),
 };
 
 export function solid(color: number, options: THREE.MeshStandardMaterialParameters = {}) {
@@ -96,7 +106,7 @@ export class Hexapod {
     top.position.copy(center).add(new THREE.Vector3(0, height, 0));
     this.platform.add(top);
 
-    const legMaterial = solid(0xc8d3dc, { metalness: 0.7, roughness: 0.3 });
+    const legMaterial = solid(PALETTE.leg, { metalness: 0.7, roughness: 0.3 });
     for (let pair = 0; pair < 3; pair++) {
       for (const side of [-1, 1]) {
         const baseAngle = (pair * 2 * Math.PI) / 3 + side * 0.22;

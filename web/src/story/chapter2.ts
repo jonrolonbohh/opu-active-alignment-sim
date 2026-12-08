@@ -1,6 +1,7 @@
 // Chapter 2: why offset, tilt and gap each cost light, and how that ranks the six axes.
 
 import { h } from "../dom.ts";
+import { mix, SCENE } from "../theme.ts";
 import { divergence, gapCoupling, lateralCoupling, lossDb, rayleighRange, SMF28, tiltCoupling } from "../physics/coupling.ts";
 import type { Beam } from "../physics/coupling.ts";
 import { button, C, curve, drawing, label, line, pathData, plotFrame, readoutRow, s, sample, set, slider } from "./kit.ts";
@@ -43,13 +44,13 @@ const softEdged: Beat = {
   show({ stage }: BeatContext) {
     const svg = drawing(W, H, "A fibre end face and a human hair to scale, with the brightness profile of the light");
     const scale = 1.5; // pixels per micron
-    svg.append(s("circle", { cx: 130, cy: 160, r: 62.5 * scale, fill: "#1d3140", stroke: C.blue }));
+    svg.append(s("circle", { cx: 130, cy: 160, r: 62.5 * scale, fill: mix(C.panel, C.blue, 0.2), stroke: C.blue }));
     const spot = softSpot(svg, 5.2 * scale);
     set(spot, { cx: 130, cy: 160 });
     svg.append(spot);
     svg.append(label(130, 276, "fibre end: 125 µm of glass", { "font-size": 12 }));
     svg.append(label(130, 294, "light spot ≈ 10 µm", { "font-size": 12, fill: C.orange }));
-    svg.append(s("circle", { cx: 300, cy: 160, r: 35 * scale, fill: "#3b3026", stroke: C.faint }));
+    svg.append(s("circle", { cx: 300, cy: 160, r: 35 * scale, fill: mix(C.panel, C.orange, 0.2), stroke: C.faint }));
     svg.append(label(300, 160, "hair", { "font-size": 13 }));
     svg.append(label(300, 232, "≈ 70 µm", { "font-size": 12 }));
 
@@ -210,10 +211,10 @@ const gap: Beat = {
     const syScale = 3.2; // pixels per micron across it (drawn taller so the spread is visible)
     const x0 = 70;
     const cy = 160;
-    svg.append(s("rect", { x: 10, y: cy - 22, width: 60, height: 44, fill: "#1d3140", stroke: C.blue }));
+    svg.append(s("rect", { x: 10, y: cy - 22, width: 60, height: 44, fill: mix(C.panel, C.blue, 0.2), stroke: C.blue }));
     svg.append(label(40, cy - 34, "fibre", { "font-size": 12 }));
     const envelope = s("path", { fill: C.orange, opacity: 0.35 });
-    const chip = s("rect", { y: cy - 60, width: 16, height: 120, fill: "#24384a", stroke: C.blue });
+    const chip = s("rect", { y: cy - 60, width: 16, height: 120, fill: SCENE.chip, stroke: C.blue });
     const mouth = s("rect", { y: cy - w0 * syScale, width: 16, height: 2 * w0 * syScale, fill: C.blue, opacity: 0.8 });
     const chipLabel = label(0, cy - 72, "chip", { "font-size": 12 });
     svg.append(envelope, chip, mouth, chipLabel);

@@ -1,5 +1,6 @@
 // The view from above: the true merit over two axes, with the search path drawn on top.
 
+import { THEME, withAlpha } from "../theme.ts";
 import type { Landscape, Trace } from "../trace.ts";
 import { CanvasChart, PHASE_COLORS, rampColor, theme, tickLabel, ticks } from "./base.ts";
 
@@ -124,7 +125,7 @@ export class Heatmap extends CanvasChart {
     ctx.rect(pad.left, pad.top, plotW, plotH);
     ctx.clip();
     if (this.fog) {
-      ctx.fillStyle = "#0c141b";
+      ctx.fillStyle = colors.bg;
       ctx.fillRect(pad.left, pad.top, plotW, plotH);
     } else {
       ctx.imageSmoothingEnabled = true;
@@ -133,7 +134,7 @@ export class Heatmap extends CanvasChart {
 
     // where perfect alignment is
     if (!this.fog) {
-      ctx.strokeStyle = "rgba(237,243,247,0.75)";
+      ctx.strokeStyle = withAlpha(colors.fg, 0.75);
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(sx(0) - 7, sy(0));
@@ -168,16 +169,16 @@ export class Heatmap extends CanvasChart {
     const head = shown[shown.length - 1];
     if (head) {
       if (head.simplex && head.simplex.length > 1) {
-        ctx.strokeStyle = "#c9a8e8";
-        ctx.fillStyle = "rgba(201,168,232,0.18)";
+        ctx.strokeStyle = THEME.violet;
+        ctx.fillStyle = withAlpha(THEME.violet, 0.18);
         ctx.beginPath();
         head.simplex.forEach(([px, py], k) => (k ? ctx.lineTo(sx(px), sy(py)) : ctx.moveTo(sx(px), sy(py))));
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
       }
-      ctx.fillStyle = "#ffffff";
-      ctx.strokeStyle = "#0b1620";
+      ctx.fillStyle = colors.fg;
+      ctx.strokeStyle = colors.bg;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.arc(sx(head.x), sy(head.y), 5, 0, 2 * Math.PI);

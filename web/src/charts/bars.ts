@@ -1,10 +1,11 @@
 // Power on each channel right now. A perfect joint reads 1.0 on every bar.
 
+import { THEME } from "../theme.ts";
 import { CanvasChart, theme } from "./base.ts";
 
 export class ChannelBars extends CanvasChart {
   private values: number[] = [];
-  color = "#79bfe1";
+  color: string = THEME.blue;
 
   setValues(values: number[]): void {
     this.values = values;
@@ -41,7 +42,7 @@ export class ChannelBars extends CanvasChart {
     ctx.textBaseline = "top";
     this.values.forEach((value, k) => {
       const top = sy(Math.min(value, yMax));
-      ctx.fillStyle = value < 0.5 ? "#e7ad78" : this.color;
+      ctx.fillStyle = value < 0.5 ? THEME.orange : this.color;
       ctx.fillRect(pad.left + k * slot + slot * 0.18, top, slot * 0.64, pad.top + plotH - top);
       ctx.fillStyle = colors.muted;
       ctx.fillText(String(k + 1), pad.left + (k + 0.5) * slot, pad.top + plotH + 4);

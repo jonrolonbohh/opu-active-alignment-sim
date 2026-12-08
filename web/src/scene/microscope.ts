@@ -1,7 +1,7 @@
 // The "microscope" inset: the same misalignment drawn at true scale.
 // The 3D view exaggerates motion so you can see it; this view does not.
 
-import { cssVar } from "../dom.ts";
+import { THEME, withAlpha } from "../theme.ts";
 import { spotOffset } from "./microscope-math.ts";
 import type { MicroscopeSpec } from "./microscope-math.ts";
 
@@ -36,9 +36,9 @@ export class Microscope {
     if (!ctx) return;
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, box.width, box.height);
-    const fg = cssVar("--muted") || "#bccbd6";
-    const orange = cssVar("--orange") || "#e7ad78";
-    const blue = cssVar("--blue") || "#79bfe1";
+    const fg = THEME.muted;
+    const orange = THEME.orange;
+    const blue = THEME.blue;
     const panel = box.width / spec.views.length;
     const size = Math.min(panel - 12, box.height - 44);
     const scale = size / (2 * spec.window);
@@ -52,7 +52,7 @@ export class Microscope {
       ctx.save();
       ctx.beginPath();
       ctx.rect(cx - size / 2, cy - size / 2, size, size);
-      ctx.strokeStyle = "rgba(132,153,168,0.35)";
+      ctx.strokeStyle = withAlpha(THEME.faint, 0.35);
       ctx.lineWidth = 1;
       ctx.stroke();
       ctx.clip();
@@ -77,9 +77,9 @@ export class Microscope {
       const sy = cy - dy * scale;
       const radius = spec.spotRadius * scale;
       const gradient = ctx.createRadialGradient(sx, sy, 0, sx, sy, radius * 1.5);
-      gradient.addColorStop(0, "rgba(231,173,120,0.95)");
-      gradient.addColorStop(0.67, "rgba(231,173,120,0.35)");
-      gradient.addColorStop(1, "rgba(231,173,120,0)");
+      gradient.addColorStop(0, withAlpha(orange, 0.95));
+      gradient.addColorStop(0.67, withAlpha(orange, 0.35));
+      gradient.addColorStop(1, withAlpha(orange, 0));
       ctx.fillStyle = gradient;
       ctx.beginPath();
       ctx.arc(sx, sy, radius * 1.5, 0, 2 * Math.PI);

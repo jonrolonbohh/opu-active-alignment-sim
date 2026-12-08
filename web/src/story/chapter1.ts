@@ -2,6 +2,7 @@
 // and why a misplaced grid means wrong arithmetic.
 
 import { h } from "../dom.ts";
+import { mix, THEME } from "../theme.ts";
 import { arrow, button, C, drawing, ease, label, lerp, line, readoutRow, s, set, slider } from "./kit.ts";
 import type { Beat, BeatContext, Chapter } from "./story.ts";
 
@@ -25,8 +26,7 @@ function lamp(x: number, y: number, text: string): SVGGElement {
 
 /** Mix the dark panel colour toward blue by t (0..1): how reflective a pixel is. */
 function pixelColour(t: number): string {
-  const mix = (a: number, b: number) => Math.round(lerp(a, b, Math.min(1, Math.max(0, t))));
-  return `rgb(${mix(22, 121)},${mix(36, 191)},${mix(48, 225)})`;
+  return mix(THEME.panel, THEME.blue, t);
 }
 
 function gauge(x: number, y: number, height: number, title: string) {
@@ -161,7 +161,7 @@ const grid: Beat = {
     INPUTS.forEach((value, c) => {
       const cx = gx + cell * (c + 0.5);
       svg.append(s("circle", { cx, cy: 42, r: 18, fill: C.orange }));
-      svg.append(label(cx, 42, String(value), { fill: "#1b1206", "font-weight": 700, "font-size": 16 }));
+      svg.append(label(cx, 42, String(value), { fill: C.bg, "font-weight": 700, "font-size": 16 }));
       svg.append(label(cx, 14, `input ${c + 1}`, { "font-size": 12 }));
       const drop = line(cx, 62, cx, 62, { stroke: C.orange, "stroke-width": 8, opacity: 0.55, "stroke-linecap": "round" });
       drops.push(drop);
