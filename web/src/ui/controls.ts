@@ -227,7 +227,7 @@ export function rangeSlider(o: {
   format(v: number): string;
   onInput(v: number): void;
   testid?: string;
-}): { row: HTMLElement; input: HTMLInputElement; set(v: number): void; readonly value: number } {
+}): { row: HTMLElement; input: HTMLInputElement; set(v: number): void; show(v: number): void; readonly value: number } {
   const id = uid("range");
   const input = h("input", {
     type: "range",
@@ -260,6 +260,11 @@ export function rangeSlider(o: {
       input.value = String(v);
       paint();
       o.onInput(Number(input.value));
+    },
+    /** Move the thumb and its number only; onInput is not called. */
+    show(v: number) {
+      input.value = String(v);
+      paint();
     },
     get value() {
       return Number(input.value);

@@ -402,10 +402,12 @@ table.metrics[data-arrive] tr { animation: check-in 260ms ease-out both; animati
   flex: 3 1 520px; min-width: 0; padding: 14px 24px 24px; border-radius: 20px;
   background: var(--panel); border: 1px solid var(--border);
 }
-.stage-frame { position: relative; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 18px; }
+/* The top strip of the frame is kept for the Replay button at every width, also while it is
+   hidden, so the button never covers a picture and pictures do not jump between beats. */
+.stage-frame { position: relative; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 58px 18px 18px; }
 .stage { position: relative; min-height: 380px; min-width: 0; }
 .stage svg { display: block; width: 100%; height: auto; }
-.replay { position: absolute; top: 8px; right: 8px; z-index: 2; background: var(--panel); }
+.replay { position: absolute; top: 7px; right: 8px; z-index: 2; background: var(--panel); }
 .replay[hidden] { display: none; }
 .beat-controls:empty { display: none; }
 .beat-controls { margin-top: 12px; padding-top: 4px; border-top: 1px solid var(--border); min-width: 0; }
@@ -591,8 +593,6 @@ table.metrics[data-arrive] tr { animation: check-in 260ms ease-out both; animati
 .field { min-width: 0; max-width: 100%; }
 @media (max-width: 640px) {
   .stage { min-height: 0; }
-  .stage-frame { padding: 10px; }
-  /* on a phone the Replay button would cover the picture's top corner, so it gets its own strip */
-  .stage-frame:has(> .replay:not([hidden])) { padding-top: 60px; }
+  .stage-frame { padding: 58px 10px 10px; }
 }
 

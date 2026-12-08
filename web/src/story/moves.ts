@@ -145,10 +145,17 @@ export function countUp(
   return fillTo(a, (value) => (el.textContent = format(value)), from, to, ms);
 }
 
+const TAG_FONT = 13;
+
+/** The width of the pill `numberTag` draws for `text`, so a picture can lay things out around tags. */
+export function tagWidth(text: string): number {
+  return text.length * TAG_FONT * 0.62 + 20;
+}
+
 /** A number in a rounded pill, centred on (x, y): the thing that travels in `travel`. */
 export function numberTag(x: number, y: number, text: string, color: string): SVGGElement {
-  const size = 13;
-  const width = text.length * size * 0.62 + 20;
+  const size = TAG_FONT;
+  const width = tagWidth(text);
   const height = 24;
   return s(
     "g",

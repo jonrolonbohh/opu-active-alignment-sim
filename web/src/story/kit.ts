@@ -107,6 +107,8 @@ export interface SliderOptions {
 export interface Slider {
   row: HTMLElement;
   set(value: number): void;
+  /** Move the thumb and its number only, without reporting a change (for a demonstration). */
+  show(value: number): void;
   readonly value: number;
 }
 
@@ -116,6 +118,7 @@ export function slider(options: SliderOptions): Slider {
   return {
     row: range.row,
     set: (value: number) => range.set(value),
+    show: (value: number) => range.show(value),
     get value() {
       return range.value;
     },

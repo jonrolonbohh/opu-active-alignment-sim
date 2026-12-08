@@ -4,7 +4,7 @@
 import { h } from "../dom.ts";
 import { FONTS, mix, THEME } from "../theme.ts";
 import { Animator, arrow, button, C, drawing, ease, label, lerp, line, readoutRow, s, set, slider } from "./kit.ts";
-import { countUp, drawOn, fadeIn, fillTo, flowDots, numberTag, travel } from "./moves.ts";
+import { countUp, drawOn, fadeIn, fillTo, flowDots, numberTag, tagWidth, travel } from "./moves.ts";
 import type { Beat, BeatContext, Chapter } from "./story.ts";
 
 const W = 760;
@@ -253,6 +253,21 @@ const WEIGHTS = [
 ];
 const INPUTS = [5, 6];
 
+/**
+ * Where the grid's row sums go: one column per product tag (as wide as the widest tag in it),
+ * then "+" between them and "= total" after, so both rows line up.
+ */
+const SUM_COLUMNS = (() => {
+  const left = GRID.x + 2 * GRID.cell + 86;
+  const widths = INPUTS.map((input, c) => Math.max(...WEIGHTS.map((row) => tagWidth(String(row[c] * input)))));
+  const plus = left + widths[0] + 12;
+  return {
+    tags: [left + widths[0] / 2, plus + 12 + widths[1] / 2],
+    plus,
+    equals: plus + 12 + widths[1] + 8,
+  };
+})();
+
 const grid: Beat = {
   title: "A grid of pixels does a whole table of sums at once",
   text: [
@@ -313,21 +328,16 @@ const grid: Beat = {
       const collector = line(gx + 2 * cell + 6, y, gx + 2 * cell + 70, y, { stroke: C.green, "stroke-width": 6, opacity: 0.7, "stroke-linecap": "round" });
       collectors.push(collector);
       svg.append(collector);
-      // the row's sum: its two products arrive as tags, then "+" and "= total" appear between and after them
+      // the row's sum: its two products arrive as tags, then "+" and "= total" appear between and
+      // after them, in columns shared by both rows so the two sums line up
       const parts = row.map((weight, c) => weight * INPUTS[c]);
-      const widths = parts.map((part) => tagWidth(String(part)));
       const signs = { fill: C.green, "font-size": 18, "font-weight": 600, ...mono };
-      let at = gx + 2 * cell + 86;
       parts.forEach((part, c) => {
-        const to: [number, number] = [at + widths[c] / 2, y];
+        const to: [number, number] = [SUM_COLUMNS.tags[c], y];
         sumTags.push({ tag: numberTag(to[0], to[1], String(part), C.orange), from: [gx + cell * (c + 0.5), gy + cell * r + 62], to });
-        at += widths[c];
-        if (c === 0) {
-          sumSigns.push(label(at + 12, y, "+", signs));
-          at += 24;
-        }
       });
-      sumSigns.push(label(at + 8, y, `= ${parts[0] + parts[1]}`, { ...signs, "text-anchor": "start" }));
+      sumSigns.push(label(SUM_COLUMNS.plus, y, "+", signs));
+      sumSigns.push(label(SUM_COLUMNS.equals, y, `= ${parts[0] + parts[1]}`, { ...signs, "text-anchor": "start" }));
       const rowLabel = label(gx - 60, y, `row ${r + 1}`, { "font-size": 12 });
       rowLabels.push(rowLabel);
       svg.append(rowLabel);
@@ -364,12 +374,6 @@ const grid: Beat = {
     build.step({ paragraph: 3 });
   },
 };
-
-/** The width `numberTag` gives a tag showing `text`, so sums can be laid out around tags. */
-function tagWidth(text: string): number {
-  const tag = numberTag(0, 0, text, C.muted);
-  return Number(tag.querySelector("rect")!.getAttribute("width"));
-}
 
 /** The toy model of the course: a fraction d of each row's light lands on the other row. */
 export function toyOutputs(d: number): [number, number] {
@@ -423,13 +427,14 @@ const nudge: Beat = {
       // answer bars: outline = correct answer, fill = what the detector reads
       const correct = [17, 39][r];
       const target = [
-        line(520 + correct * scale, y - 26, 520 + correct * scale, y + 26, { stroke: C.green, "stroke-width": 2, "stroke-dasharray": "4 3" }),
+        // stops above the reading under the bar, so the two never touch
+        line(520 + correct * scale, y - 24, 520 + correct * scale, y + 18, { stroke: C.green, "stroke-width": 2, "stroke-dasharray": "4 3" }),
         label(520 + correct * scale, y - 36, `should be ${correct}`, { fill: C.green, "font-size": 12, ...mono }),
       ];
       targets.push(...target);
       svg.append(...target);
       const bar = s("rect", { x: 520, y: y - 14, width: 0, height: 28, fill: C.orange, rx: 3 });
-      const value = label(520, y + 30, "", { fill: C.fg, "font-size": 14, "text-anchor": "start", ...mono });
+      const value = label(520, y + 32, "", { fill: C.fg, "font-size": 14, "text-anchor": "start", ...mono });
       bars.push(bar);
       values.push(value);
       svg.append(bar, value);
@@ -500,11 +505,12 @@ const kernel: Beat = {
     "At exactly 10 µm, one whole pixel over, every spot is neatly centred on a pixel again. Bright, tidy, and completely wrong. Remember this trap. It returns in chapter 3.",
   ],
   takeaway: "Sub-micron alignment is not perfectionism. Here the whole error budget is spent after about 2 µm of shift.",
-  // step 1 — paragraph 1 — the 8 × 8 programmed weights and the 8 answers (bars rise into their outlines)
+  // step 1 — paragraph 1 — the 8 × 8 programmed weights and "the 8 answers": the bars rise
   // step 2 — paragraph 2 — the close-up: three pixels, and one spot of light landing on the middle one
   // step 3 — paragraph 3 — the weights the light experiences appear; the shift slider slides to 3 µm and back:
   //                        the spot slides off, the experienced weights blur, the answers drift and turn red
-  // step 4 — paragraph 4 — the note on the green boxes: within half a step of correct
+  // step 4 — paragraph 4 — the green boxes half a step either side of each right answer, "(outline = correct)"
+  //                        over them, and the note "green boxes: within half a step of correct"
   // step 5 — paragraph 5 — the slider slides to 10 µm and back: the spot sits centred on the next pixel, every answer red
   // outro — the takeaway
   show({ stage, controls, build, index }: BeatContext) {
@@ -549,7 +555,12 @@ const kernel: Beat = {
     const height = n * cell;
     const peak = Math.max(...sweep.ideal) * 1.12;
     const sy = (value: number) => top + height - (value / peak) * height;
-    const answers = s("g", {}, label(barX + (n * (barW + 8)) / 2, 96, "the 8 answers (outline = correct)", { "font-size": 12 }));
+    const barsLeft = barX - 2;
+    const barsRight = barX + (n - 1) * (barW + 8) + barW + 2;
+    // The heading is in two pieces: "the 8 answers" over the bars' left end from the start, and
+    // "(outline = correct)" over their right end once the outlines it names are drawn.
+    const answers = s("g", {}, label(barsLeft, 96, "the 8 answers", { "font-size": 12, "text-anchor": "start" }));
+    const outlines = s("g", {}, label(barsRight, 96, "(outline = correct)", { "font-size": 12, "text-anchor": "end" }));
     const fills: SVGRectElement[] = [];
     sweep.ideal.forEach((value, k) => {
       const x = barX + k * (barW + 8);
@@ -557,16 +568,19 @@ const kernel: Beat = {
       fills.push(fill);
       answers.append(fill);
       // band of half a step either side of the right answer
-      answers.append(s("rect", { x: x - 2, width: barW + 4, y: sy(value + sweep.lsb / 2), height: sy(value - sweep.lsb / 2) - sy(value + sweep.lsb / 2), fill: "none", stroke: C.green, "stroke-width": 1.2 }));
+      outlines.append(s("rect", { x: x - 2, width: barW + 4, y: sy(value + sweep.lsb / 2), height: sy(value - sweep.lsb / 2) - sy(value + sweep.lsb / 2), fill: "none", stroke: C.green, "stroke-width": 1.2 }));
       answers.append(label(x + barW / 2, top + height + 14, String(k + 1), { "font-size": 11 }));
     });
     const note = label(barX + (n * (barW + 8)) / 2, top + height + 34, "green boxes: within half a step of correct", { "font-size": 11, fill: C.green });
-    svg.append(answers, note);
+    svg.append(answers, outlines, note);
     stage.append(svg);
 
     const readouts = readoutRow();
     let current = 0;
-    /** The sweep at position k (0…last); between two samples it blends them, so a slide is smooth. */
+    /**
+     * The sweep at position k (0…last). At a whole k it is that sample exactly; between two samples
+     * it blends them, which only the demonstration below uses, so its slide is smooth.
+     */
     const at = (k: number) => {
       const i = Math.min(last, Math.max(0, Math.floor(k)));
       const f = k - i;
@@ -601,7 +615,10 @@ const kernel: Beat = {
 
     /**
      * Move the slider for the reader: from where it is to position `to`, a pause there, and back,
-     * all in one run, so the picture ends exactly where the slider was.
+     * all in one run, so the picture ends exactly where the slider was. Each frame draws the
+     * in-between position (blended samples) and moves only the thumb to the nearest sample, without
+     * reporting a change, so the reader's position (`current`) is never touched: stopping or
+     * finishing part-way cannot leave it wrong.
      */
     const demo = (a: Animator, to: number, ms: number) => {
       const from = current;
@@ -613,15 +630,19 @@ const kernel: Beat = {
       };
       return a.run(ms, (t) => {
         const k = position(t);
+        shiftSlider.show(Math.round(k));
         draw(k);
-        shiftSlider.set(Math.round(k));
       });
     };
 
     build.step({
       hold: 1800,
       reveal: [programmed.group, answers],
-      play: (a) => void fillTo(a, (share) => draw(current, share), 0, 1, 800),
+      play: (a) => {
+        // start state: the thumb on the reader's position (a replay may have stopped a demonstration part-way)
+        shiftSlider.show(current);
+        void fillTo(a, (share) => draw(current, share), 0, 1, 800);
+      },
     });
     build.step({
       hold: 1600,
@@ -633,7 +654,7 @@ const kernel: Beat = {
       reveal: [experienced.group],
       play: (a) => void demo(a, 6, 2600),
     });
-    build.step({ hold: 2000, reveal: [note] });
+    build.step({ hold: 2000, reveal: [outlines, note] });
     build.step({
       hold: 2800,
       play: (a) => void demo(a, last, 2600),
