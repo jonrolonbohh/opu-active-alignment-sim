@@ -1,6 +1,6 @@
 // Plays a trace forward in time and tells listeners which step is current.
 
-import { advanceSteps } from "./pacing.ts";
+import { advanceSteps, stepDurations } from "./pacing.ts";
 import type { StepEvent, Trace } from "./trace.ts";
 
 export type StepListener = (index: number, event: StepEvent) => void;
@@ -11,6 +11,8 @@ export class TracePlayer {
   playing = false;
   /** 1 shows each step for the time pacing.ts gives it; 4 goes four times as fast. */
   speed = 1;
+  /** Seconds each step is shown at speed 1. */
+  private durations: number[] = [];
   private listeners: StepListener[] = [];
   private stateListeners: (() => void)[] = [];
   private lastTick = 0;
@@ -18,8 +20,10 @@ export class TracePlayer {
   private carry = 0;
   private frame = 0;
 
-  load(trace: Trace, index = 0): void {
+  /** `travel[k]`: how far step k moves things in the station view, so visible moves get time to be seen. */
+  load(trace: Trace, index = 0, travel: ArrayLike<number> = []): void {
     this.trace = trace;
+    this.durations = stepDurations(trace.events, travel);
     this.playing = false;
     this.seek(index);
   }
@@ -73,7 +77,7 @@ export class TracePlayer {
     if (!this.playing || !this.trace) return;
     const elapsed = ((now - this.lastTick) / 1000) * this.speed;
     this.lastTick = now;
-    const next = advanceSteps(this.trace.events, this.index, this.carry + elapsed);
+    const next = advanceSteps(this.durations, this.index, this.carry + elapsed);
     this.carry = next.carry;
     if (next.index !== this.index) {
       this.seek(next.index);

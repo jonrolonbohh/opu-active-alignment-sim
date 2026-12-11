@@ -17,7 +17,17 @@ export interface Label {
   parent?: THREE.Object3D;
 }
 
-/** How one pose axis is drawn: errors below `small` grow, errors near `largest` shrink. */
+/**
+ * How one pose axis is drawn: an error of `largest` is drawn `shown` big, and errors below
+ * `small` are magnified in proportion (above it they are squeezed together).
+ *
+ * `small` sits near the size of the search's first trial move. Set much lower, every later,
+ * smaller trial is blown up to look as big as the first, and the part (and the hexapod at the far
+ * end of the gripper arm) is thrown about for the whole search. Set here, the trial moves get
+ * visibly smaller round by round until the part sits still. Tilts are kept to about 2 degrees,
+ * because a tilt of the part swings the hexapod through the length of the arm.
+ * The microscope inset shows what is too small to see here.
+ */
 interface AxisDisplay {
   small: number;
   largest: number;
@@ -37,7 +47,7 @@ export abstract class Rig {
   protected abstract readonly display: AxisDisplay[];
   /** Rotation from model axes (z = optical axis) to scene axes (y = up). */
   protected toScene = new THREE.Matrix4();
-  protected hexapod!: Hexapod;
+  hexapod!: Hexapod;
   protected jaws: { mesh: THREE.Object3D; closed: THREE.Vector3; open: THREE.Vector3 }[] = [];
   protected lamps: THREE.Mesh[] = [];
   protected glueMaterial = solid(PALETTE.glueWet, { transparent: true, opacity: 0.75, roughness: 0.3 });
@@ -45,6 +55,7 @@ export abstract class Rig {
   private pose = new Glide(6, SETTLE_SECONDS);
   /** 0 = the gripper holds the part, 1 = it has let go. Slower than a search move: jaws open, then the tool lifts. */
   private letGo = new Glide(1, 0.12);
+  private watched: THREE.Vector3[] | null = null;
 
   constructor() {
     this.group.add(this.part, this.tool);
@@ -117,6 +128,48 @@ export abstract class Rig {
     this.showLight(event);
   }
 
+  /**
+   * How far each step moves what the eye follows (the part and the hexapod's platform), in scene
+   * units. Playback gives a step that moves them visibly more time than one that does not.
+   */
+  travel(events: StepEvent[]): number[] {
+    const points = this.watchedPoints();
+    let before: THREE.Vector3[] = [];
+    return events.map((event) => {
+      const matrix = this.poseMatrix(this.drawnPose(event.truth?.q_true ?? event.q));
+      const now = points.map((point) => point.clone().applyMatrix4(matrix));
+      const moved = before.length ? Math.max(...now.map((point, i) => point.distanceTo(before[i]))) : 0;
+      before = now;
+      return moved;
+    });
+  }
+
+  /** Two opposite corners of the part and the centre of the hexapod's platform, as built (pose zero). */
+  private watchedPoints(): THREE.Vector3[] {
+    if (!this.watched) {
+      // measure the part in its own frame, wherever it happens to be drawn right now
+      this.part.updateWorldMatrix(true, true);
+      const toPart = this.part.matrixWorld.clone().invert();
+      const box = new THREE.Box3();
+      const corner = new THREE.Vector3();
+      this.part.traverse((node) => {
+        const geometry = (node as THREE.Mesh).geometry;
+        if (!geometry) return;
+        geometry.computeBoundingBox();
+        const inPart = toPart.clone().multiply(node.matrixWorld);
+        for (const x of [geometry.boundingBox!.min.x, geometry.boundingBox!.max.x]) {
+          for (const y of [geometry.boundingBox!.min.y, geometry.boundingBox!.max.y]) {
+            for (const z of [geometry.boundingBox!.min.z, geometry.boundingBox!.max.z]) {
+              box.expandByPoint(corner.set(x, y, z).applyMatrix4(inPart));
+            }
+          }
+        }
+      });
+      this.watched = [box.min, box.max, this.hexapod.platform.children[0].position.clone()];
+    }
+    return this.watched;
+  }
+
   /** Move the parts on by `seconds`. Returns true while they are still on their way. */
   advance(seconds: number): boolean {
     const moving = this.pose.advance(seconds);
@@ -166,12 +219,15 @@ export class FiberArrayRig extends Rig {
     ],
   };
   protected readonly display: AxisDisplay[] = [
-    { small: 0.5, largest: 100, shown: 2.4 },
-    { small: 0.5, largest: 100, shown: 0.95 },
-    { small: 2, largest: 30, shown: 0.7 },
-    { small: 0.1, largest: 2, shown: 5 * RAD },
-    { small: 0.1, largest: 2, shown: 5 * RAD },
-    { small: 0.1, largest: 5, shown: 6 * RAD },
+    // sideways: far out, close to true scale (one scene unit is 100 um)
+    { small: 1, largest: 120, shown: 0.95 },
+    { small: 1, largest: 50, shown: 0.55 },
+    { small: 40, largest: 130, shown: 0.5 },
+    // the two tilts are left alone because a milliradian or two is far inside what the joint
+    // tolerates (about 95 mrad): on that scale the leftover tilt is, rightly, too small to see
+    { small: 95, largest: 95, shown: 2 * RAD },
+    { small: 95, largest: 95, shown: 2 * RAD },
+    { small: 8, largest: 21, shown: 2 * RAD },
   ];
   private waveguides: THREE.MeshBasicMaterial[] = [];
   private facetSpots: THREE.MeshBasicMaterial[] = [];
@@ -264,12 +320,13 @@ export class MetasurfaceRig extends Rig {
   readonly note = "8 × 8 light spots must land on 8 × 8 pixels. Motion is exaggerated and the search is slowed down; the inset is true scale.";
   readonly microscope: MicroscopeSpec = METASURFACE_MICROSCOPE;
   protected readonly display: AxisDisplay[] = [
-    { small: 0.05, largest: 3, shown: 0.45 },
-    { small: 0.05, largest: 3, shown: 0.45 },
-    { small: 2, largest: 30, shown: 0.5 },
-    { small: 0.02, largest: 0.3, shown: 4 * RAD },
-    { small: 0.02, largest: 0.3, shown: 4 * RAD },
-    { small: 0.05, largest: 1, shown: 5 * RAD },
+    // sideways: close to true scale (one scene unit is one 10 um pixel)
+    { small: 3, largest: 9, shown: 0.7 },
+    { small: 3, largest: 9, shown: 0.7 },
+    { small: 15, largest: 75, shown: 0.6 },
+    { small: 0.1, largest: 0.55, shown: 2 * RAD },
+    { small: 0.1, largest: 0.55, shown: 2 * RAD },
+    { small: 0.8, largest: 2, shown: 2 * RAD },
   ];
   private outgoing: THREE.LineSegments;
   private size: number;

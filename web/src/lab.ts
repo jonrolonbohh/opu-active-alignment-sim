@@ -468,7 +468,7 @@ export class Lab {
     const limits = this.index.scenarios[scenario].limits;
     this.convergence.limit = scenario === "fiber-array" ? limits.min_throughput : null;
     // The player and this.trace change together, before the next await.
-    this.player.load(trace, step);
+    this.player.load(trace, step, this.scene.travel(trace));
     this.syncTransport();
     await this.refreshSeries();
     if (!ticket.isCurrent()) return false;

@@ -106,6 +106,11 @@ export class Scene3D {
     this.requestFrame();
   }
 
+  /** How far each step of a run moves things in this view [scene units]. Call after setScenario. */
+  travel(trace: Trace): number[] {
+    return this.rig ? this.rig.travel(trace.events) : [];
+  }
+
   /** Show a step: the parts glide to its pose over the next few frames. */
   setStep(event: StepEvent): void {
     if (!this.rig) return;
